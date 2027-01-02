@@ -58,7 +58,7 @@ def tokenize_text(text: str) -> list[str]:
 
     # Keep evaluation tokenization consistent with document retrieval.
     return re.findall(
-        r"[^\\W_]+",
+        r"[^\W_]+",
         text.casefold(),
         flags=re.UNICODE
     )
@@ -742,8 +742,10 @@ def run_rag_evaluation(
         )
 
         hybrid_latency = (
-            time.perf_counter() - hybrid_start
-        ) * 1000
+            dense_latency
+            + sparse_latency
+            + (time.perf_counter() - hybrid_start) * 1000
+        )
 
         # ----------------------------------------------------
         # STEP 7: CALCULATE METHOD METRICS

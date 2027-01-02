@@ -1165,7 +1165,7 @@ def tokenize_text(value: str):
     # Unicode-aware tokenization preserves words from non-Latin scripts
     # while continuing to split identifiers on punctuation and underscores.
     return re.findall(
-        r"[^\\W_]+",
+        r"[^\W_]+",
         normalize_text(value),
         flags=re.UNICODE
     )
