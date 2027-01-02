@@ -1,33 +1,50 @@
 
+# ============================================================
+# 1. IMPORT REQUIRED MODULES
+# ============================================================
+
+import logging
+
+from functools import lru_cache
+
 import chromadb
 
-from chromadb.config import Settings
+from chromadb.config import Settings as ChromaSettings
+
+from app.core.config import settings
+
+
+logger = logging.getLogger(__name__)
 
 
 # ============================================================
-# 1. CHROMADB CONFIGURATION
+# 2. CHROMADB CONFIGURATION
 # ============================================================
 
-CHROMA_DB_PATH = "./chroma_db"
+CHROMA_DB_PATH = settings.CHROMA_DB_PATH
 
-COLLECTION_NAME = "ai_tutor_documents"
+COLLECTION_NAME = settings.CHROMA_COLLECTION_NAME
 
+# Initialise the persistent ChromaDB client once.
 chroma_client = chromadb.PersistentClient(
     path=CHROMA_DB_PATH,
-    settings=Settings(
+    settings=ChromaSettings(
         anonymized_telemetry=False
     )
 )
 
 
 # ============================================================
-# 2. GET OR CREATE DOCUMENT COLLECTION
+# 3. GET OR CREATE DOCUMENT COLLECTION
 # ============================================================
 
+@lru_cache(maxsize=1)
 def get_document_collection():
     """
-    Creates the document collection if it does not exist.
-    Otherwise, returns the existing collection.
+    Creates or retrieves the persistent document collection.
+
+    The collection is cached to avoid repeatedly requesting
+    the same collection object.
     """
 
     try:
@@ -40,17 +57,26 @@ def get_document_collection():
             }
         )
 
+        logger.info(
+            "ChromaDB collection ready: %s",
+            COLLECTION_NAME
+        )
+
         return collection
 
-    except Exception as e:
+    except Exception as error:
+
+        logger.exception(
+            "Unable to access ChromaDB collection."
+        )
 
         raise RuntimeError(
-            f"Unable to access ChromaDB collection: {str(e)}"
-        )
+            f"Unable to access ChromaDB collection: {error}"
+        ) from error
 
 
 # ============================================================
-# 3. STORE DOCUMENT CHUNKS AND EMBEDDINGS
+# 4. STORE DOCUMENT CHUNKS AND EMBEDDINGS
 # ============================================================
 
 def add_document_chunks(
@@ -58,46 +84,81 @@ def add_document_chunks(
     filename: str,
     chunks: list[str],
     embeddings: list[list[float]],
-    page_numbers: list[int]
+    chunk_metadata: list[dict]
 ):
     """
-    Stores document chunks, embeddings and metadata in ChromaDB.
+    Stores document chunks, embeddings and source metadata.
+
+    Each chunk receives a unique ID based on its document ID
+    and position within the document.
     """
 
     if not chunks:
-        raise ValueError("Document chunks cannot be empty.")
+
+        raise ValueError(
+            "Document chunks cannot be empty."
+        )
 
     if not (
-        len(chunks) == len(embeddings) == len(page_numbers)
+        len(chunks) == len(embeddings) == len(chunk_metadata)
     ):
+
         raise ValueError(
-            "Chunks, embeddings and page numbers must have equal lengths."
+            "Chunks, embeddings and metadata must have equal lengths."
         )
 
     try:
 
         collection = get_document_collection()
 
+        # Generate stable chunk identifiers.
         ids = [
             f"{document_id}_{index}"
             for index in range(len(chunks))
         ]
 
-        metadatas = [
-            {
+        metadatas = []
+
+        for index, source_metadata in enumerate(
+            chunk_metadata
+        ):
+
+            metadata = {
                 "document_id": document_id,
                 "filename": filename,
-                "chunk_id": ids[index],
-                "page_number": int(page_numbers[index])
+                "chunk_id": ids[index]
             }
-            for index in range(len(chunks))
-        ]
 
+            # Add optional source information.
+            optional_fields = [
+                "page_number",
+                "sheet_name",
+                "row_number",
+                "source_location",
+                "file_type"
+            ]
+
+            for field in optional_fields:
+
+                value = source_metadata.get(field)
+
+                if value is not None:
+                    metadata[field] = value
+
+            metadatas.append(metadata)
+
+        # Store vectors and their corresponding source data.
         collection.add(
             ids=ids,
             documents=chunks,
             embeddings=embeddings,
             metadatas=metadatas
+        )
+
+        logger.info(
+            "Stored %s chunks for document %s",
+            len(chunks),
+            document_id
         )
 
         return {
@@ -106,15 +167,19 @@ def add_document_chunks(
             "total_chunks": len(chunks)
         }
 
-    except Exception as e:
+    except Exception as error:
+
+        logger.exception(
+            "Unable to store document chunks."
+        )
 
         raise RuntimeError(
-            f"Unable to store document chunks: {str(e)}"
-        )
+            f"Unable to store document chunks: {error}"
+        ) from error
 
 
 # ============================================================
-# 4. SEARCH SIMILAR DOCUMENT CHUNKS
+# 5. SEARCH SIMILAR DOCUMENT CHUNKS
 # ============================================================
 
 def search_similar_chunks(
@@ -123,26 +188,52 @@ def search_similar_chunks(
     document_id: str = None
 ):
     """
-    Retrieves the most relevant document chunks.
+    Retrieves semantically relevant document chunks.
 
-    Uses cosine distance to identify semantically
-    similar document chunks.
+    An optional document ID restricts retrieval to one document.
     """
+
+    if top_k < 1:
+
+        raise ValueError(
+            "top_k must be greater than zero."
+        )
+
+    if not query_embedding:
+
+        raise ValueError(
+            "Query embedding cannot be empty."
+        )
 
     try:
 
         collection = get_document_collection()
 
+        # Build optional document filter.
         where_filter = None
 
         if document_id:
+
             where_filter = {
                 "document_id": document_id
             }
 
+            # Count only chunks belonging to the selected document.
+            available_chunks = collection.count(
+                where=where_filter
+            )
+
+        else:
+
+            available_chunks = collection.count()
+
+        if available_chunks == 0:
+            return []
+
+        # Retrieve the required number of nearest chunks.
         results = collection.query(
             query_embeddings=[query_embedding],
-            n_results=top_k,
+            n_results=min(top_k, available_chunks),
             where=where_filter,
             include=[
                 "documents",
@@ -153,43 +244,75 @@ def search_similar_chunks(
 
         retrieved_chunks = []
 
-        documents = results.get("documents", [[]])[0]
-        metadatas = results.get("metadatas", [[]])[0]
-        distances = results.get("distances", [[]])[0]
+        documents = results.get(
+            "documents", [[]]
+        )[0] or []
 
-        for document, metadata, distance in zip(
+        metadatas = results.get(
+            "metadatas", [[]]
+        )[0] or []
+
+        distances = results.get(
+            "distances", [[]]
+        )[0] or []
+
+        for content, metadata, distance in zip(
             documents,
             metadatas,
             distances
         ):
 
+            # Convert cosine distance into a similarity score.
+            similarity_score = round(
+                1 - float(distance),
+                4
+            )
+
             retrieved_chunks.append({
-                "document_id": metadata["document_id"],
-                "filename": metadata["filename"],
-                "chunk_id": metadata["chunk_id"],
-                "page_number": metadata["page_number"],
-                "content": document,
-                "similarity_score": round(
-                    1 - distance, 4
-                )
+
+                "document_id": metadata.get("document_id"),
+
+                "filename": metadata.get("filename"),
+
+                "chunk_id": metadata.get("chunk_id"),
+
+                "page_number": metadata.get("page_number"),
+
+                "sheet_name": metadata.get("sheet_name"),
+
+                "row_number": metadata.get("row_number"),
+
+                "source_location": metadata.get("source_location"),
+
+                "file_type": metadata.get("file_type"),
+
+                "content": content,
+
+                "similarity_score": similarity_score,
+
+                "semantic_score": similarity_score
             })
 
         return retrieved_chunks
 
-    except Exception as e:
+    except Exception as error:
+
+        logger.exception(
+            "Document similarity search failed."
+        )
 
         raise RuntimeError(
-            f"Document similarity search failed: {str(e)}"
-        )
+            f"Document similarity search failed: {error}"
+        ) from error
 
 
 # ============================================================
-# 5. DELETE DOCUMENT VECTORS
+# 6. DELETE DOCUMENT VECTORS
 # ============================================================
 
 def delete_document_vectors(document_id: str):
     """
-    Deletes all chunks associated with a document.
+    Deletes all stored chunks associated with a document ID.
     """
 
     try:
@@ -202,21 +325,30 @@ def delete_document_vectors(document_id: str):
             }
         )
 
+        logger.info(
+            "Deleted vectors for document %s",
+            document_id
+        )
+
         return {
             "success": True,
             "document_id": document_id,
             "message": "Document vectors deleted successfully."
         }
 
-    except Exception as e:
+    except Exception as error:
+
+        logger.exception(
+            "Unable to delete document vectors."
+        )
 
         raise RuntimeError(
-            f"Unable to delete document vectors: {str(e)}"
-        )
+            f"Unable to delete document vectors: {error}"
+        ) from error
 
 
 # ============================================================
-# 6. GET COLLECTION INFORMATION
+# 7. GET COLLECTION INFORMATION
 # ============================================================
 
 def get_collection_info():
@@ -234,8 +366,8 @@ def get_collection_info():
             "storage_path": CHROMA_DB_PATH
         }
 
-    except Exception as e:
+    except Exception as error:
 
         raise RuntimeError(
-            f"Unable to retrieve collection information: {str(e)}"
-        )
+            f"Unable to retrieve collection information: {error}"
+        ) from error

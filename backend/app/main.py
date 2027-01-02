@@ -1,15 +1,35 @@
-from app.routes import user_routes
-from app.routes import auth_routes
-from app.routes import chat_routes
-from app.routes import token_routes
-from app.routes import health_routes
-from app.routes import usage_routes
-from app.routes import transformer_routes
-from app.routes import document_routes
+import logging
+import time
 
 from fastapi import FastAPI
 
-app = FastAPI(title="AI Tutor",description="AI Tutor - Generative AI and AI Platform Engineering PBL Project",version="1.0.0")
+from app.core.config import settings
+from app.routes import (
+    user_routes,
+    auth_routes,
+    chat_routes,
+    token_routes,
+    health_routes,
+    usage_routes,
+    transformer_routes,
+    document_routes,
+    evaluation_routes,
+)
+
+logging.basicConfig(
+    level=logging.INFO,
+    format="%(asctime)s %(levelname)s %(name)s: %(message)s",
+)
+
+logger = logging.getLogger(__name__)
+
+_import_completed_at = time.perf_counter()
+
+app = FastAPI(
+    title=settings.APP_NAME,
+    description="AI Tutor - Generative AI and AI Platform Engineering PBL Project",
+    version=settings.APP_VERSION,
+)
 
 app.include_router(health_routes.router)
 app.include_router(user_routes.router)
@@ -19,7 +39,25 @@ app.include_router(token_routes.router)
 app.include_router(usage_routes.router)
 app.include_router(transformer_routes.router)
 app.include_router(document_routes.router)
+app.include_router(evaluation_routes.router)
 
-@app.get("/",tags=["Home"],summary="Welcome to AI Tutor",description="Displays the welcome message of the AI Tutor application.")
+
+@app.on_event("startup")
+async def log_application_ready():
+    logger.info(
+        "AI Tutor startup hook completed. Provider=%s elapsed_since_module_import=%.2f ms",
+        settings.LLM_PROVIDER,
+        (time.perf_counter() - _import_completed_at) * 1000,
+    )
+
+
+@app.get(
+    "/",
+    tags=["Home"],
+    summary="Welcome to AI Tutor",
+)
 def home():
-    return {"success": True,"message": "Welcome to AI Tutor Backend"}
+    return {
+        "success": True,
+        "message": "Welcome to AI Tutor Backend",
+    }
