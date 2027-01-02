@@ -1006,7 +1006,14 @@ def get_manageable_document_ids(current_user: dict) -> set[str]:
         course["course_id"]
         for course in course_repository.list_courses()
         if course.get("is_active", True)
-        and str(course.get("instructor_id", "")) == user_id
+        and user_id in {
+            str(value)
+            for value in (
+                course.get("instructor_ids")
+                if course.get("instructor_ids") is not None
+                else ([course["instructor_id"]] if course.get("instructor_id") else [])
+            )
+        }
     }
     return {
         item["document_id"] for item in documents
@@ -2011,7 +2018,14 @@ def get_accessible_document_ids(current_user: dict) -> set[str]:
         allowed_course_ids = {
             course["course_id"] for course in courses
             if course.get("is_active", True)
-            and str(course.get("instructor_id", "")) == user_id
+            and user_id in {
+                str(value)
+                for value in (
+                    course.get("instructor_ids")
+                    if course.get("instructor_ids") is not None
+                    else ([course["instructor_id"]] if course.get("instructor_id") else [])
+                )
+            }
         }
     elif role == "learner":
         allowed_course_ids = {
