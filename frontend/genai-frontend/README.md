@@ -1,6 +1,6 @@
 # AI Tutor Frontend
 
-React + Vite frontend prototype for a Generative AI learning app. It includes a public landing page, learner registration and sign-in, learner and administrator workspaces, and an in-memory learner CRUD preview.
+React + Vite frontend for the AI Tutor application. The frontend includes public learner registration and sign-in, learner and administrator workspaces, course and instructor administration, learning topics and materials management.
 
 ## Run locally
 
@@ -16,11 +16,13 @@ npm run lint
 npm run build
 ```
 
-## Frontend-only behavior
+## Backend integration
 
-- Registration uses browser validation and then routes to learner sign-in. Registration data is not saved.
-- The sign-in role selection routes to the learner or admin workspace; credentials are not checked or sent.
-- Admin learner records can be created, viewed, updated, deleted, and searched in React state. Changes reset on refresh.
-- There is no API or backend connection yet.
+The frontend uses the FastAPI backend through the shared API helper in `src/api.js`. Configure and start the backend first, then run the frontend. The Vite development proxy forwards `/api` requests to the backend configured in `vite.config.js`.
 
-For route details, project structure, reuse instructions, and suggested FastAPI integration steps, see the [repository README](../../README.md).
+- Public registration creates learner accounts only.
+- Administrators create instructor accounts and courses from the Admin Dashboard.
+- Initial administrator setup is performed through the protected Swagger bootstrap endpoint. See the [repository README](../../README.md#user-roles-and-initial-administrator-setup).
+- Authenticated API requests use the access token returned by the login endpoint.
+
+The frontend displays request progress while API calls are pending. Actual operation availability depends on the backend being configured and running.

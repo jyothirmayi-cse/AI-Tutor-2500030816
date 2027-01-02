@@ -21,9 +21,9 @@ from app.models.message_model import create_message_document
 from app.models.usage_model import create_usage_document
 
 from app.services.llm_service import generate_response
-from app.prompts.tutor_prompts import build_dsa_prompt
+from app.prompts.tutor_prompts import build_course_prompt
 from app.services.prompt_quality_service import (
-    validate_structured_answer,
+    validate_structured_output,
     evaluate_answer_checklist,
     judge_answer,
 )
@@ -68,7 +68,8 @@ def _build_prompt(
     current_question: str,
     prompt_mode: str = "zero_shot",
     user_role: str = "learner",
-    reasoning_mode: bool = False
+    reasoning_mode: bool = False,
+    course_id: str = "dsa",
 ) -> str:
     """
     Prepare conversation history and pass dynamic values to the
@@ -104,14 +105,15 @@ def _build_prompt(
         else "No previous conversation."
     )
 
-    return build_dsa_prompt(
+    return build_course_prompt(
         question=current_question,
         prompt_mode=prompt_mode,
         conversation_history=history,
         learning_context="",
         difficulty="beginner",
         user_role=user_role,
-        reasoning_mode=reasoning_mode
+        reasoning_mode=reasoning_mode,
+        course_id=course_id,
     )
 
 # ============================================================
@@ -308,7 +310,8 @@ def process_chat(chat_data):
         current_question=question,
         prompt_mode=chat_data.prompt_mode,
         user_role=user.get("role"),
-        reasoning_mode=chat_data.reasoning_mode
+        reasoning_mode=chat_data.reasoning_mode,
+        course_id=chat_data.course_id,
     )
 
     # --------------------------------------------------------
@@ -327,7 +330,7 @@ def process_chat(chat_data):
         prompt += """
 
 OUTPUT CONTRACT: Return only one valid JSON object with exactly these fields:
-concept (string), explanation (string), java_example (string), complexity (string), practice_question (string).
+concept (string), explanation (string), code_example (string), complexity (string), practice_question (string).
 Do not wrap the JSON in Markdown or add text outside the object.
 """
 
@@ -349,7 +352,7 @@ Do not wrap the JSON in Markdown or add text outside the object.
 
     structured_output = None
     if chat_data.response_format == "json":
-        structured_output = validate_structured_answer(answer)
+        structured_output = validate_structured_output(answer)
         answer = json.dumps(structured_output, ensure_ascii=False)
 
     evaluation = evaluate_answer_checklist(question, answer)

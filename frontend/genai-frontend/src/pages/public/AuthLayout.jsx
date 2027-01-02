@@ -46,7 +46,7 @@ function AuthLayout({ children }) {
               <svg viewBox="0 0 16 16" aria-hidden="true">
                 <path d="M4.5 7V5a3.5 3.5 0 0 1 7 0v2m-8 0h9v7h-9V7Z" />
               </svg>
-              Preview mode
+              Secure account access
             </span>
           </header>
           <div className="auth-content">{children}</div>

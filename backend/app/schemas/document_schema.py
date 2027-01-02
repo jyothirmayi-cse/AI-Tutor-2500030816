@@ -54,6 +54,8 @@ class RAGQuestionRequest(BaseModel):
                     "If omitted, a new conversation will be created."
     )
 
+    course_id: str = Field(default="dsa", min_length=1, max_length=100, description="Course configuration for this RAG request.")
+
     question: str = Field(
         ...,
         min_length=1,

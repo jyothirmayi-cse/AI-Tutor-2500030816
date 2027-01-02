@@ -108,6 +108,24 @@ Keep all API keys in the local `.env` file. Never commit credentials. Provider f
 
 Additional settings have defaults in `app/core/config.py`. They can be overridden using matching environment variables, including model names, embedding batch size, transformer input and generation limits, ChromaDB location and RAG chunk/retrieval settings.
 
+## User roles and account registration
+
+AI Tutor supports three roles:
+
+- **Learner** – public registration through the frontend. The frontend explicitly submits `role: "learner"`.
+- **Instructor** – created by an authenticated administrator through the Admin Dashboard.
+- **Admin** – created directly through the Swagger `POST /users/register` endpoint. The administrator can then log in directly.
+
+### Swagger registration
+
+The `POST /users/register` request schema includes role choices `learner`, `instructor` and `admin`. Gender is a constrained choice: `Male`, `Female` or `Others`.
+
+1. Open `http://127.0.0.1:2027/docs`.
+2. Expand `POST /users/register` and select the required role and gender in the request body.
+3. Submit the request and sign in using the created account.
+
+The public React registration page continues to submit `role: "learner"` only.
+
 ## External services
 
 Before starting the backend:

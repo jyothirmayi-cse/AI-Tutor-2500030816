@@ -1,9 +1,36 @@
+import { useState } from 'react'
 import AuthLayout from './AuthLayout.jsx'
+import { apiRequest } from '../../api.js'
 
 function RegistrationPage() {
-  function handleSubmit(event) {
+  const [notice, setNotice] = useState('')
+  const [loading, setLoading] = useState(false)
+
+  async function handleSubmit(event) {
     event.preventDefault()
-    window.location.assign('/login?registered=1')
+    setNotice('')
+    setLoading(true)
+    const form = new FormData(event.currentTarget)
+    try {
+      await apiRequest('/users/register', {
+        method: 'POST',
+        body: JSON.stringify({
+          full_name: String(form.get('full_name')).trim(),
+          gender: form.get('gender'),
+          location: String(form.get('location') || '').trim(),
+          email: String(form.get('email')).trim(),
+          username: String(form.get('username')).trim(),
+          password: form.get('password'),
+          contact_number: String(form.get('contact_number') || '').trim(),
+          role: 'learner',
+        }),
+      })
+      window.location.assign('/login?registered=1')
+    } catch (error) {
+      setNotice(error.message)
+    } finally {
+      setLoading(false)
+    }
   }
 
   return (
@@ -11,98 +38,27 @@ function RegistrationPage() {
       <div className="form-heading">
         <p className="form-kicker">LEARNER ACCOUNT</p>
         <h2>Create your account</h2>
-        <p className="form-subtitle">A few details, then you can sign in to start learning GenAI.</p>
+        <p className="form-subtitle">Register to access your AI Tutor learning workspace.</p>
       </div>
-
       <div className="mode-switch" aria-label="Account action">
         <a className="mode-option" href="/login">Sign in</a>
         <a className="mode-option selected" href="/register" aria-current="page">Create account</a>
       </div>
-
       <form className="auth-form" onSubmit={handleSubmit}>
         <div className="registration-grid">
-          <label className="field">
-            <span>Full name</span>
-            <input autoComplete="name" name="name" placeholder="Your name" required />
-          </label>
-
-          <label className="field">
-            <span>Gender <small className="field-hint">optional</small></span>
-            <select autoComplete="sex" name="gender" defaultValue="">
-              <option value="">Select gender</option>
-              <option value="female">Female</option>
-              <option value="male">Male</option>
-              <option value="non-binary">Non-binary</option>
-              <option value="self-describe">Prefer to self-describe</option>
-              <option value="prefer-not-to-say">Prefer not to say</option>
-            </select>
-          </label>
-
-          <label className="field">
-            <span>Username</span>
-            <input
-              autoComplete="username"
-              minLength={3}
-              name="username"
-              placeholder="Choose a username"
-              required
-            />
-          </label>
-
-          <label className="field">
-            <span>I am a</span>
-            <select name="profileType" defaultValue="" required>
-              <option value="" disabled>Select your role</option>
-              <option value="student">Student</option>
-              <option value="working-professional">Working professional</option>
-              <option value="other">Other learner</option>
-            </select>
-          </label>
+          <label className="field"><span>Full name</span><input autoComplete="name" name="full_name" placeholder="Your name" minLength={3} maxLength={100} required /></label>
+          <label className="field"><span>Gender</span><select autoComplete="sex" name="gender" defaultValue="" required><option value="" disabled>Select gender</option><option value="Male">Male</option><option value="Female">Female</option><option value="Others">Others</option></select></label>
+          <label className="field"><span>Username</span><input autoComplete="username" minLength={3} maxLength={50} name="username" placeholder="Choose a username" required /></label>
         </div>
-
-        <label className="field">
-          <span>Email address</span>
-          <input
-            autoComplete="email"
-            name="email"
-            placeholder="you@example.com"
-            required
-            type="email"
-          />
-        </label>
-
-        <label className="field">
-          <span>Password</span>
-          <input
-            autoComplete="new-password"
-            minLength={8}
-            name="password"
-            placeholder="At least 8 characters"
-            required
-            type="password"
-          />
-        </label>
-
-        <label className="field">
-          <span>Location <small className="field-hint">optional</small></span>
-          <input
-            autoComplete="address-level2"
-            name="location"
-            placeholder="City, country"
-          />
-        </label>
-
-        <p className="auth-preview-note">
-          This is a frontend preview. Your details are not saved or sent.
-        </p>
-        <button className="submit-button" type="submit">
-          Create account <span aria-hidden="true">→</span>
-        </button>
+        <label className="field"><span>Email address</span><input autoComplete="email" name="email" placeholder="you@example.com" maxLength={254} required type="email" /></label>
+        <label className="field"><span>Password</span><input autoComplete="new-password" minLength={8} maxLength={128} name="password" placeholder="At least 8 characters" required type="password" /></label>
+        <label className="field"><span>Contact number <small className="field-hint">optional</small></span><input autoComplete="tel" name="contact_number" type="tel" maxLength={20} placeholder="Your contact number" /></label>
+        <label className="field"><span>Location <small className="field-hint">optional</small></span><input autoComplete="address-level2" name="location" maxLength={150} placeholder="City, country" /></label>
+        {notice && <p className="form-notice" role="alert">{notice}</p>}
+        <button className="submit-button" disabled={loading} type="submit">{loading ? 'Creating account…' : 'Create account'} <span aria-hidden="true">→</span></button>
       </form>
-
-      <p className="form-footnote">For learning purposes, all profile details stay in this form only.</p>
+      <p className="form-footnote">Public registration creates a learner account. Instructor and administrator accounts are created or assigned by an administrator.</p>
     </AuthLayout>
   )
 }
-
 export default RegistrationPage

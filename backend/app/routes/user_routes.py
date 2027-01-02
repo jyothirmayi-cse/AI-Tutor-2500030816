@@ -3,6 +3,7 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from app.core.security import get_current_admin, get_current_user
 from app.schemas.user_schema import (
     UserRegisterRequest,
+    InstructorCreateRequest,
     UserResponse,
     UserUpdateRequest,
     UserStatusRequest
@@ -16,11 +17,28 @@ router = APIRouter(prefix="/users", tags=["Users"])
     "/register",
     response_model=UserResponse,
     status_code=status.HTTP_201_CREATED,
-    summary="Register a learner", description="Create a learner account by providing the required registration details. Public registration always assigns the learner role."
+    summary="Register a user", description="Register a learner, instructor or admin."
 )
 def register_user(user_data: UserRegisterRequest):
     try:
         return user_service.register_user(user_data)
+    except ValueError as error:
+        raise HTTPException(status_code=409, detail=str(error)) from error
+
+
+@router.post(
+    "/instructors",
+    response_model=UserResponse,
+    status_code=status.HTTP_201_CREATED,
+    summary="Create instructor account (admin)",
+    description="Creates an active instructor account. Admin access is required; public registration remains learner-only.",
+)
+def create_instructor(
+    user_data: InstructorCreateRequest,
+    _admin=Depends(get_current_admin),
+):
+    try:
+        return user_service.create_instructor(user_data)
     except ValueError as error:
         raise HTTPException(status_code=409, detail=str(error)) from error
 

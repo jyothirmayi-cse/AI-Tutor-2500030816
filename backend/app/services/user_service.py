@@ -40,7 +40,7 @@ def register_user(user_data):
         username=username,
         password_hash=hash_password(user_data.password),
         contact_number=user_data.contact_number,
-        role="learner"
+        role=user_data.role
     )
     user_id = user_repository.create_user(user_document)
     user_document["_id"] = user_id
@@ -102,3 +102,30 @@ def remove_user(user_id: str):
     if not user_repository.delete_user(user_id):
         raise ValueError("User not found")
     return {"success": True, "message": "User deleted successfully."}
+
+
+def create_instructor(user_data):
+    """Create an active instructor account; called only by an authenticated admin route."""
+    full_name = user_data.full_name.strip()
+    email = str(user_data.email).strip().lower()
+    username = user_data.username.strip()
+    if not full_name or not username:
+        raise ValueError("Full name and username cannot be empty.")
+    if user_repository.find_user_by_email(email):
+        raise ValueError("Email already registered.")
+    if user_repository.find_user_by_username(username):
+        raise ValueError("Username already taken.")
+    user_document = create_user_document(
+        full_name=full_name,
+        gender=user_data.gender,
+        location=user_data.location.strip(),
+        email=email,
+        username=username,
+        password_hash=hash_password(user_data.password),
+        contact_number=user_data.contact_number.strip(),
+        role="instructor",
+    )
+    user_id = user_repository.create_user(user_document)
+    user_document["_id"] = user_id
+    return _public_user(user_document)
+

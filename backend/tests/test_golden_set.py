@@ -2,7 +2,7 @@ import json
 from pathlib import Path
 import unittest
 
-from app.prompts.tutor_prompts import build_dsa_prompt
+from app.prompts.tutor_prompts import build_course_prompt
 from app.services.prompt_quality_service import detect_prompt_injection
 
 
@@ -21,7 +21,7 @@ class GoldenSetTests(unittest.TestCase):
     def test_each_question_builds_all_prompt_modes(self):
         for item in self.data["questions"]:
             for mode in ("zero_shot", "one_shot", "few_shot"):
-                prompt = build_dsa_prompt(item["question"], prompt_mode=mode)
+                prompt = build_course_prompt(item["question"], course_id="dsa", prompt_mode=mode)
                 self.assertIn(item["question"], prompt)
 
     def test_all_golden_injection_cases_are_detected(self):

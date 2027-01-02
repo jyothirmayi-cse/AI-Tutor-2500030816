@@ -10,6 +10,41 @@ from app.controllers.chat_controller import chat_controller
 router = APIRouter(prefix="/chat", tags=["AI Tutor Chat"])
 
 
+@router.get(
+    "/prompt-options",
+    summary="Get supported AI Tutor prompt options",
+    description="Returns the prompt modes and response controls accepted by POST /chat/ask. Does not expose internal system prompts.",
+)
+def get_prompt_options(current_user=Depends(get_current_user)):
+    return {
+        "success": True,
+        "prompt_modes": [
+            {
+                "value": "zero_shot",
+                "description": "Answer without inserting examples.",
+            },
+            {
+                "value": "one_shot",
+                "description": "Use one topic-matched example.",
+            },
+            {
+                "value": "few_shot",
+                "description": "Use up to two topic-matched examples.",
+            },
+        ],
+        "response_formats": ["text", "json"],
+        "reasoning_mode": {
+            "available": True,
+            "description": "Requests concise visible solution steps, not hidden chain-of-thought.",
+        },
+        "enable_llm_judge": {
+            "available": True,
+            "description": "Requests an advisory second-model review; human verification remains required.",
+        },
+        "apply_options_to": "POST /chat/ask",
+    }
+
+
 @router.post(
     "/ask",
     response_model=ChatResponse,
@@ -30,7 +65,12 @@ def ask_question(
 @router.post(
     "/tools/execute",
     summary="Execute an allowlisted AI Tutor tool",
-    description="Executes a narrowly allowlisted tool using permissions derived from the authenticated account."
+    description=(
+        "Executes the allowlisted `search_course_material` tool to search completed "
+        "course materials accessible to the authenticated user. It requires a `query` "
+        "and optionally accepts a `course_id`. Permissions are derived from the "
+        "authenticated account; a client-supplied course ID does not grant access."
+    )
 )
 def execute_tool(
     request: ToolExecutionRequest,

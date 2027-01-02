@@ -3,24 +3,34 @@ import PublicNavbar from './PublicNavbar.jsx'
 
 const topics = [
   {
-    number: '01',
-    title: 'Large language models',
-    description: 'Understand the building blocks behind modern generative AI.',
+    number: 'CO1',
+    title: 'Generative AI and Tokenization',
+    description: 'Explore AI, machine learning, neural networks, LLMs, tokenization and embeddings.',
   },
   {
-    number: '02',
-    title: 'Prompt design',
-    description: 'Learn how clear instructions shape more useful responses.',
+    number: 'CO2',
+    title: 'Foundations of Generative Models',
+    description: 'Understand transformer architectures, attention, next-token prediction and generation.',
   },
   {
-    number: '03',
-    title: 'Retrieval-augmented generation',
-    description: 'Connect language models with relevant knowledge sources.',
+    number: 'CO3',
+    title: 'Embeddings and Vector Stores – RAG',
+    description: 'Work with embeddings, vector databases, retrieval pipelines and grounded generation.',
   },
   {
-    number: '04',
-    title: 'AI agents',
-    description: 'Explore how models can plan and use tools to complete tasks.',
+    number: 'CO4',
+    title: 'Prompt Engineering and In-Context Learning',
+    description: 'Apply prompting strategies, few-shot examples and structured output generation.',
+  },
+  {
+    number: 'CO5',
+    title: 'Fine-Tuning and Adaptation',
+    description: 'Explore pretrained model adaptation, parameter-efficient methods and evaluation.',
+  },
+  {
+    number: 'CO6',
+    title: 'AI Platform Engineering',
+    description: 'Build and deploy AI applications with backend services, APIs and platform components.',
   },
 ]
 

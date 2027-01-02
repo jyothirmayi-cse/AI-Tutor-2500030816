@@ -1,158 +1,108 @@
+import { useEffect, useState } from 'react'
 import LearnerNavbar from './LearnerNavbar.jsx'
-import UiIcon from '../../components/UiIcon.jsx'
-
-const learnerTopics = [
-  {
-    label: 'FOUNDATIONS',
-    title: 'Generative AI fundamentals',
-    description: 'Start with language models, tokens, and how generation works.',
-  },
-  {
-    label: 'PRACTICE',
-    title: 'Prompt design',
-    description: 'Practice writing prompts that provide clear context and intent.',
-  },
-  {
-    label: 'APPLICATIONS',
-    title: 'RAG and AI agents',
-    description: 'Explore retrieval workflows and tool-using AI systems.',
-  },
-]
-
-function LearnerHome() {
-  return (
-    <main className="workspace-page learner-workspace">
-        <section className="workspace-hero">
-          <div>
-            <p className="workspace-kicker">LEARNER WORKSPACE</p>
-            <h1>Your GenAI learning journey starts here.</h1>
-            <p>
-              Explore core ideas, practice with examples, and build your
-              understanding at your own pace.
-            </p>
-            <a className="public-cta" href="#topics">Explore learning topics <span aria-hidden="true">→</span></a>
-          </div>
-          <div className="workspace-orbit" aria-hidden="true">
-            <span className="orbit-label orbit-label-one">LLM</span>
-            <span className="orbit-label orbit-label-two">PROMPT</span>
-            <span className="orbit-label orbit-label-three">RAG</span>
-            <span className="orbit-center">AI</span>
-          </div>
-        </section>
-
-        <section className="workspace-section" id="topics">
-          <div className="workspace-section-heading">
-            <div>
-              <p className="workspace-kicker">START EXPLORING</p>
-              <h2>Generative AI topics</h2>
-            </div>
-            <span className="workspace-preview-tag">Learning content preview</span>
-          </div>
-          <div className="learner-topic-grid">
-            {learnerTopics.map((topic) => (
-              <article className="learner-topic-card" key={topic.title}>
-                <span className="learner-topic-label">{topic.label}</span>
-                <h3>{topic.title}</h3>
-                <p>{topic.description}</p>
-                <span className="topic-coming-soon">Course content will be connected later</span>
-              </article>
-            ))}
-          </div>
-        </section>
-
-        <section className="learner-progress" id="progress">
-          <span className="progress-mark" aria-hidden="true">↗</span>
-          <div>
-            <p className="workspace-kicker">YOUR PROGRESS</p>
-            <h2>Your learning activity will appear here.</h2>
-            <p>Progress tracking is not connected in this frontend preview.</p>
-          </div>
-        </section>
-    </main>
-  )
-}
-
-function LearnerProfile() {
-  return (
-    <main className="workspace-page">
-      <section className="simple-workspace-heading">
-        <p className="workspace-kicker">LEARNER PROFILE</p>
-        <h1>Your profile</h1>
-        <p>Profile details are not saved or carried between pages in this frontend preview.</p>
-      </section>
-      <section className="profile-preview-card">
-        <div className="profile-preview-heading">
-          <span className="profile-preview-avatar"><UiIcon name="user" size={25} /></span>
-          <div>
-            <h2>Learner profile</h2>
-            <p>Account information will appear here after authentication is connected.</p>
-          </div>
-        </div>
-        <dl className="profile-preview-details">
-          <div><dt>Full name</dt><dd>Not connected</dd></div>
-          <div><dt>Username</dt><dd>Not connected</dd></div>
-          <div><dt>Email address</dt><dd>Not connected</dd></div>
-          <div><dt>Learning role</dt><dd>Student or working professional</dd></div>
-          <div><dt>Location</dt><dd>Not connected</dd></div>
-        </dl>
-      </section>
-    </main>
-  )
-}
-
-function LearnerTopics() {
-  return (
-    <main className="workspace-page">
-      <section className="simple-workspace-heading">
-        <p className="workspace-kicker">GENAI LEARNING PATH</p>
-        <h1>Explore GenAI</h1>
-        <p>Browse the core ideas and applications in generative AI.</p>
-      </section>
-      <section className="learner-topic-grid learner-topics-page">
-        {learnerTopics.map((topic) => (
-          <article className="learner-topic-card" key={topic.title}>
-            <span className="learner-topic-label">{topic.label}</span>
-            <h3>{topic.title}</h3>
-            <p>{topic.description}</p>
-            <span className="topic-coming-soon">Course content will be connected later</span>
-          </article>
-        ))}
-      </section>
-    </main>
-  )
-}
-
-function LearnerProgress() {
-  return (
-    <main className="workspace-page">
-      <section className="simple-workspace-heading">
-        <p className="workspace-kicker">LEARNING PROGRESS</p>
-        <h1>Your progress</h1>
-        <p>Track learning activity and milestones in one place.</p>
-      </section>
-      <section className="empty-progress-card">
-        <span className="progress-mark"><UiIcon name="chart" size={22} /></span>
-        <h2>Progress tracking is not connected yet.</h2>
-        <p>Your lessons, milestones, and activity will appear here once the learning backend is added.</p>
-      </section>
-    </main>
-  )
-}
+import { apiRequest, clearSession, getCurrentUser, requireRole } from '../../api.js'
 
 function LearnerDashboard({ page = 'home' }) {
-  const content = {
-    home: <LearnerHome />,
-    profile: <LearnerProfile />,
-    topics: <LearnerTopics />,
-    progress: <LearnerProgress />,
-  }[page] || <LearnerHome />
+  const [user, setUser] = useState(getCurrentUser())
+  const [courses, setCourses] = useState([])
+  const [courseId, setCourseId] = useState('')
+  const [question, setQuestion] = useState('')
+  const [messages, setMessages] = useState([])
+  const [conversationId, setConversationId] = useState(null)
+  const [loading, setLoading] = useState(false)
+  const [error, setError] = useState('')
+  const [profile, setProfile] = useState(null)
+
+  useEffect(() => {
+    const authenticated = requireRole('learner')
+    if (!authenticated) return
+    setUser(authenticated)
+    apiRequest('/courses/').then((result) => {
+      const available = result.courses || []
+      setCourses(available)
+      if (available.length) setCourseId(available[0].course_id)
+    }).catch((err) => setError(err.message))
+    apiRequest('/users/me').then(setProfile).catch((err) => setError(err.message))
+  }, [])
+
+  async function askTutor(event) {
+    event.preventDefault()
+    if (!question.trim() || !courseId) return
+    const prompt = question.trim()
+    setQuestion('')
+    setMessages((items) => [...items, { role: 'user', text: prompt }])
+    setLoading(true)
+    setError('')
+    try {
+      const result = await apiRequest('/chat/ask', {
+        method: 'POST',
+        body: JSON.stringify({ user_id: user?.id, conversation_id: conversationId, question: prompt, course_id: courseId, prompt_mode: 'zero_shot', response_format: 'text' }),
+      })
+      setConversationId(result.conversation_id)
+      setMessages((items) => [...items, { role: 'assistant', text: result.answer }])
+    } catch (err) {
+      setError(err.message)
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  function signOut() {
+    clearSession()
+    window.location.assign('/login')
+  }
 
   return (
     <>
       <LearnerNavbar activePage={page} />
-      {content}
+      <main className="workspace-page learner-workspace">
+        <section className="workspace-hero">
+          <div>
+            <p className="workspace-kicker">LEARNER WORKSPACE</p>
+            <h1>{page === 'home' ? `Welcome, ${user?.full_name || 'Learner'}.` : page === 'profile' ? 'Your profile' : page === 'progress' ? 'Your learning progress' : 'Your AI Tutor workspace'}</h1>
+            <p>Choose an enrolled course and ask the AI Tutor questions, explore concepts and work through examples.</p>
+            <button className="secondary-button" type="button" onClick={signOut}>Sign out</button>
+          </div>
+          <div className="workspace-orbit" aria-hidden="true"><span className="orbit-label orbit-label-one">LLM</span><span className="orbit-label orbit-label-two">PROMPT</span><span className="orbit-label orbit-label-three">RAG</span><span className="orbit-center">AI</span></div>
+        </section>
+
+        {page === 'profile' ? (
+          <section className="profile-preview-card">
+            <h2>Account details</h2>
+            <dl className="profile-preview-details">
+              <div><dt>Full name</dt><dd>{profile?.full_name || 'Loading…'}</dd></div>
+              <div><dt>Username</dt><dd>{profile?.username || '—'}</dd></div>
+              <div><dt>Email</dt><dd>{profile?.email || '—'}</dd></div>
+              <div><dt>Role</dt><dd>{profile?.role || 'Learner'}</dd></div>
+              <div><dt>Location</dt><dd>{profile?.location || 'Not provided'}</dd></div>
+            </dl>
+          </section>
+        ) : page === 'progress' ? (
+          <section className="empty-progress-card"><h2>Usage and learning activity</h2><p>Chat activity and token usage are recorded by the backend. Detailed learning milestones are not currently exposed by the API.</p></section>
+        ) : (
+          <>
+            <section className="workspace-section">
+              <div className="workspace-section-heading"><div><p className="workspace-kicker">YOUR COURSES</p><h2>Choose a course</h2></div><span className="workspace-preview-tag">{courses.length} available</span></div>
+              {error && <p className="form-notice" role="alert">{error}</p>}
+              {courses.length ? <div className="learner-topic-grid">{courses.map((course) => <button className={courseId === course.course_id ? 'learner-topic-card selected-course' : 'learner-topic-card'} key={course.course_id} type="button" onClick={() => { setCourseId(course.course_id); setMessages([]); setConversationId(null) }}><span className="learner-topic-label">COURSE</span><h3>{course.title}</h3><p>{course.description || 'Course workspace'}</p><span className="topic-coming-soon">{courseId === course.course_id ? 'Selected' : 'Select course'}</span></button>)}</div> : <p className="crud-preview-note">No courses are currently assigned to your account. Ask an administrator to enroll you in a course.</p>}
+            </section>
+            <section className="workspace-section tutor-chat-panel">
+              <div className="workspace-section-heading"><div><p className="workspace-kicker">AI TUTOR</p><h2>Ask a question</h2></div></div>
+              <div className="tutor-messages" aria-live="polite">
+                {!messages.length && <p className="chat-empty">Your conversation will appear here. Ask a course-related question to get started.</p>}
+                {messages.map((message, index) => <article className={message.role === 'user' ? 'tutor-message user-message' : 'tutor-message assistant-message'} key={index}><strong>{message.role === 'user' ? 'You' : 'AI Tutor'}</strong><p>{message.text}</p></article>)}
+                {loading && <p className="chat-empty">AI Tutor is preparing a response…</p>}
+              </div>
+              <form className="tutor-compose" onSubmit={askTutor}>
+                <label className="sr-only" htmlFor="tutor-question">Your question</label>
+                <textarea id="tutor-question" value={question} onChange={(event) => setQuestion(event.target.value)} placeholder={courseId ? 'Ask about a concept, example or problem…' : 'Select an enrolled course first'} rows={3} required />
+                <button className="submit-button" type="submit" disabled={loading || !question.trim() || !courseId}> {loading ? 'Thinking…' : 'Ask AI Tutor'} <span aria-hidden="true">→</span></button>
+              </form>
+            </section>
+          </>
+        )}
+      </main>
     </>
   )
 }
-
 export default LearnerDashboard

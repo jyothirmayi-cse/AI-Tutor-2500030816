@@ -1,11 +1,12 @@
 import unittest
+from unittest.mock import patch
 import sys
 from types import SimpleNamespace
 from unittest.mock import patch
 
-from app.prompts.tutor_prompts import build_dsa_prompt, build_course_prompt
+from app.prompts.tutor_prompts import build_course_prompt
 from app.services.prompt_quality_service import (
-    validate_structured_answer,
+    validate_structured_output,
     validate_tool_request,
     detect_prompt_injection,
     evaluate_answer_checklist,
@@ -14,18 +15,18 @@ from app.services.prompt_quality_service import (
 
 class PromptQualityTests(unittest.TestCase):
     def test_valid_structured_answer(self):
-        raw = '{"concept":"Stack","explanation":"LIFO structure","java_example":"class Sample {}","complexity":"O(1) push","practice_question":"Implement a stack."}'
-        result = validate_structured_answer(raw)
+        raw = '{"concept":"Stack","explanation":"LIFO structure","code_example":"class Sample {}","complexity":"O(1) push","practice_question":"Implement a stack."}'
+        result = validate_structured_output(raw)
         self.assertEqual(result["concept"], "Stack")
 
     def test_invalid_structured_answer_is_rejected(self):
         with self.assertRaises(ValueError):
-            validate_structured_answer('{"concept":"Stack"}')
+            validate_structured_output('{"concept":"Stack"}')
 
     def test_structured_answer_rejects_extra_fields(self):
-        raw = '{"concept":"Stack","explanation":"LIFO","java_example":"","complexity":"O(1)","practice_question":"Try it","unexpected":"value"}'
+        raw = '{"concept":"Stack","explanation":"LIFO","code_example":"","complexity":"O(1)","practice_question":"Try it","unexpected":"value"}'
         with self.assertRaises(ValueError):
-            validate_structured_answer(raw)
+            validate_structured_output(raw)
 
     def test_unknown_tool_is_rejected(self):
         with self.assertRaises(ValueError):
@@ -41,8 +42,8 @@ class PromptQualityTests(unittest.TestCase):
         self.assertIn("prompt_extraction", flags)
 
     def test_role_prompts_are_distinct(self):
-        learner = build_dsa_prompt("Explain stack", user_role="learner")
-        instructor = build_dsa_prompt("Explain stack", user_role="instructor")
+        learner = build_course_prompt("Explain stack", user_role="learner", course_id="dsa")
+        instructor = build_course_prompt("Explain stack", user_role="instructor", course_id="dsa")
         self.assertNotEqual(learner, instructor)
         self.assertIn("Java", learner)
 
@@ -53,22 +54,22 @@ class PromptQualityTests(unittest.TestCase):
             self.assertNotIn("Java", prompt)
 
     def test_zero_shot_does_not_include_icl_examples(self):
-        prompt = build_dsa_prompt("Explain stack", prompt_mode="zero_shot")
+        prompt = build_course_prompt("Explain stack", course_id="dsa", prompt_mode="zero_shot")
         self.assertIn("No examples supplied", prompt)
         self.assertNotIn("A stack follows LIFO. A Java implementation", prompt)
 
     def test_one_shot_includes_one_topic_example(self):
-        prompt = build_dsa_prompt("Explain stack", prompt_mode="one_shot")
+        prompt = build_course_prompt("Explain stack", prompt_mode="one_shot")
         self.assertIn("A stack follows LIFO", prompt)
         self.assertNotIn("A queue follows FIFO", prompt)
 
     def test_few_shot_selects_topic_matched_example(self):
-        prompt = build_dsa_prompt("Explain stack and queue", prompt_mode="few_shot")
+        prompt = build_course_prompt("Explain stack and queue", prompt_mode="few_shot")
         self.assertIn("A stack follows LIFO", prompt)
         self.assertIn("A queue follows FIFO", prompt)
 
     def test_reasoning_mode_shows_steps_without_hidden_chain_of_thought(self):
-        prompt = build_dsa_prompt("Explain binary search", reasoning_mode=True)
+        prompt = build_course_prompt("Explain binary search", course_id="dsa", reasoning_mode=True)
         self.assertIn("concise, numbered explanation", prompt)
         self.assertIn("Do not reveal hidden chain-of-thought", prompt)
 
@@ -77,13 +78,26 @@ class PromptQualityTests(unittest.TestCase):
         self.assertIn("Data Structures and Algorithms", prompt)
         self.assertIn("using Java", prompt)
 
+    def test_shared_prompt_builder_supports_another_course_configuration(self):
+        from app.prompts.course_prompt_configs import COURSE_PROMPT_CONFIGS
+        sample_config = {
+            "display_name": "Introductory Physics",
+            "domain_instructions": "Explain physics concepts using SI units.",
+            "examples": {"motion": "Question: Explain velocity. Answer: Velocity is displacement per unit time."},
+        }
+        with patch.dict(COURSE_PROMPT_CONFIGS, {"physics": sample_config}):
+            prompt = build_course_prompt("Explain velocity", course_id="physics")
+        self.assertIn("Introductory Physics", prompt)
+        self.assertIn("SI units", prompt)
+        self.assertNotIn("Java", prompt)
+
     def test_unknown_course_is_rejected(self):
         with self.assertRaises(ValueError):
             build_course_prompt("Explain a concept", course_id="unknown-course")
 
     def test_invalid_role_is_rejected(self):
         with self.assertRaises(ValueError):
-            build_dsa_prompt("Explain stack", user_role="unknown")
+            build_course_prompt("Explain stack", user_role="unknown", course_id="dsa")
 
     def test_answer_checklist_flags_injection_in_retrieved_context(self):
         result = evaluate_answer_checklist(

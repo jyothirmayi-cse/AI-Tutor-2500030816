@@ -6,6 +6,7 @@ class ChatRequest(BaseModel):
     user_id: str
     conversation_id: Optional[str] = None
     question: str = Field(..., min_length=1)
+    course_id: str = Field(default="dsa", min_length=1, max_length=100, description="Registered course configuration for this request.")
     enable_llm_judge: bool = Field(
         default=False,
         description="Optionally request a second-model quality review. Instructor verification is still required."
@@ -14,12 +15,12 @@ class ChatRequest(BaseModel):
     response_format: str = Field(
         default="text",
         pattern="^(text|json)$",
-        description="Request a normal text answer or a validated structured JSON DSA answer."
+        description="Request a normal text answer or a validated structured JSON tutor answer."
     )
     prompt_mode: str = Field(
         default="zero_shot",
         pattern="^(zero_shot|one_shot|few_shot)$",
-        description="Use zero_shot for no examples, one_shot for one example or few_shot for multiple DSA examples."
+        description="Use zero_shot for no examples, one_shot for one example or few_shot for multiple course examples."
     )
 
 

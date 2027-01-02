@@ -64,20 +64,52 @@ The normal answer checklist is advisory and reports checks plus prompt-injection
 
 For RAG, check answer claims against the source references returned by the document-question endpoint.
 
-## 6. Run the regression checks
+## 6. Pull the latest code and prepare the environment
 
-From the `backend` directory:
+From your local project directory, switch to the `main` branch and pull the latest changes:
+
+```bash
+git checkout main
+git pull origin main
+```
+
+Open a terminal in the `backend` directory. Activate your existing virtual environment, or create one if needed.
+
+**Windows:**
+
+```bash
+.venv\\Scripts\\activate
+```
+
+**Create a virtual environment if you do not already have one:**
+
+```bash
+python -m venv .venv
+.venv\\Scripts\\activate
+pip install -r requirements.txt
+```
+
+Run the following commands from the `backend` directory.
+
+## 7. Run the regression checks
+
+Run the Golden Question Set checks:
 
 ```bash
 python tests/run_golden_set.py
+```
+
+Then run all test files in `backend/tests/`:
+
+```bash
 python -m unittest discover -s tests -p "test_*.py" -v
 ```
 
-The golden-set runner checks dataset integrity, builds prompts for all three prompt modes and verifies detection of the 15 known injection examples. It does not call the LLM or score answer correctness.
+The tests are maintained inside `backend/tests/`. There is **no separate GitHub Actions workflow** for this test suite.
 
-A GitHub Actions workflow is provided at `.github/workflows/co4-golden-regression.yml` to run the offline checks on relevant pushes and pull requests.
+The golden-set runner checks dataset integrity, builds prompts for all three prompt modes and verifies detection of the 15 known injection examples. It does not call the LLM or score answer correctness. These offline checks do not require a live Gemini call or MongoDB connection; install the backend dependencies before running the full unit-test suite.
 
-## 7. Classroom comparison activity
+## 8. Classroom comparison activity
 
 1. Select one fixed question ID from the golden set.
 2. Ask it using zero-shot, one-shot and few-shot modes.

@@ -73,8 +73,8 @@ from app.integrations.chroma_integration import (
 )
 
 from app.services.llm_service import generate_response
-from app.prompts.tutor_prompts import build_dsa_prompt
-from app.services.prompt_quality_service import validate_structured_answer, evaluate_answer_checklist, judge_answer
+from app.prompts.tutor_prompts import build_course_prompt
+from app.services.prompt_quality_service import validate_structured_output, evaluate_answer_checklist, judge_answer
 import json
 
 from app.schemas.document_schema import (
@@ -1932,7 +1932,8 @@ def generate_rag_answer(
     prompt_mode: str = "zero_shot",
     user_role: str = "learner",
     response_format: str = "text",
-    reasoning_mode: bool = False
+    reasoning_mode: bool = False,
+    course_id: str = "dsa",
 ):
     """
     Generates a RAG answer using the shared CO4 prompt templates.
@@ -1942,18 +1943,19 @@ def generate_rag_answer(
     user prompt templates before sending it to the common LLM service.
     """
 
-    prompt = build_dsa_prompt(
+    prompt = build_course_prompt(
         question=question,
         prompt_mode=prompt_mode,
         conversation_history="",
         learning_context=context,
         difficulty="beginner",
         user_role=user_role,
-        reasoning_mode=reasoning_mode
+        reasoning_mode=reasoning_mode,
+        course_id=course_id,
     )
 
     if response_format == "json":
-        prompt += "\n\nReturn only valid JSON with fields: concept, explanation, java_example, complexity, practice_question. Do not use Markdown fences."
+        prompt += "\n\nReturn only valid JSON with fields: concept, explanation, code_example, complexity, practice_question. Do not use Markdown fences."
 
     llm_result = generate_response(
         prompt
@@ -1968,7 +1970,7 @@ def generate_rag_answer(
         )
 
     if response_format == "json":
-        structured_output = validate_structured_answer(answer)
+        structured_output = validate_structured_output(answer)
         llm_result["structured_output"] = structured_output
         llm_result["answer"] = json.dumps(structured_output, ensure_ascii=False)
 
@@ -2022,6 +2024,7 @@ def ask_document_question(
     response_format: str = "text",
     enable_llm_judge: bool = False,
     reasoning_mode: bool = False,
+    course_id: str = "dsa",
     current_user: dict | None = None
 ):
     """
@@ -2063,10 +2066,23 @@ def ask_document_question(
         raise ValueError("Authenticated user context is required.")
 
     allowed_document_ids = get_accessible_document_ids(current_user)
-    if document_id and document_id not in allowed_document_ids:
-        raise ValueError("Document not found or access denied.")
     if not allowed_document_ids:
         raise ValueError("No completed learning materials are available to your account.")
+
+    # Restrict retrieval to the selected course as well as the user's access.
+    accessible_documents = [
+        item for item in get_all_documents()
+        if item.get("document_id") in allowed_document_ids
+        and item.get("status") == "completed"
+        and str(item.get("course_id", "")) == str(course_id)
+    ]
+    allowed_document_ids = {
+        item["document_id"] for item in accessible_documents
+    }
+    if not allowed_document_ids:
+        raise ValueError("No completed learning materials are available for the selected course.")
+    if document_id and document_id not in allowed_document_ids:
+        raise ValueError("Document not found or access denied for the selected course.")
 
     # --------------------------------------------------------
     # STEP 2: Validate selected document
@@ -2198,7 +2214,8 @@ def ask_document_question(
             prompt_mode=prompt_mode,
             user_role=current_user.get("role"),
             response_format=response_format,
-            reasoning_mode=reasoning_mode
+            reasoning_mode=reasoning_mode,
+            course_id=course_id,
         )
 
         inference_latency = round(

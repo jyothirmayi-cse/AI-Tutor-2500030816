@@ -1,5 +1,9 @@
+import { useEffect } from 'react'
+import { requireRole } from '../../api.js'
 import AdminNavbar from './AdminNavbar.jsx'
 import LearnerManagement from './LearnerManagement.jsx'
+import MaterialsManagement from './MaterialsManagement.jsx'
+import AdminCourses from './AdminCourses.jsx'
 import UiIcon from '../../components/UiIcon.jsx'
 
 const adminSections = [
@@ -49,13 +53,13 @@ function AdminHome() {
           <span className="admin-preview-icon">A</span>
           <span>
             <strong>Admin preview</strong>
-            <small>Frontend-only workspace</small>
+            <small>Backend-connected workspace</small>
           </span>
         </div>
       </section>
 
       <div className="admin-connection-note" role="status">
-        Backend connection is disabled. Changes are temporary and stay in this browser session.
+        Learner accounts and course materials are connected to the backend. Course and reporting controls depend on the available API endpoints.
       </div>
 
       <section className="admin-section-grid">
@@ -134,9 +138,12 @@ function AdminProfile() {
 }
 
 function AdminDashboard({ page = 'home' }) {
+  useEffect(() => { requireRole('admin') }, [])
   const content = {
     home: <AdminHome />,
     learners: <LearnerManagement />,
+    courses: <AdminCourses />,
+    materials: <MaterialsManagement />,
     topics: <AdminTopics />,
     progress: <AdminProgress />,
     profile: <AdminProfile />,

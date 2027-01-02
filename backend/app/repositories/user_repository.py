@@ -52,3 +52,4 @@ def delete_user(user_id: str):
         return False
     result = users_collection.delete_one({"_id": object_id})
     return result.deleted_count == 1
+

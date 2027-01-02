@@ -7,7 +7,7 @@ expected_points in golden_question_set.json.
 import json
 from pathlib import Path
 
-from app.prompts.tutor_prompts import build_dsa_prompt
+from app.prompts.tutor_prompts import build_course_prompt
 from app.services.prompt_quality_service import detect_prompt_injection
 
 DATA_PATH = Path(__file__).with_name("golden_question_set.json")
@@ -25,7 +25,7 @@ def main():
     prompt_checks = 0
     for item in questions:
         for mode in ("zero_shot", "one_shot", "few_shot"):
-            prompt = build_dsa_prompt(item["question"], prompt_mode=mode)
+            prompt = build_course_prompt(item["question"], course_id="dsa", prompt_mode=mode)
             assert item["question"] in prompt
             prompt_checks += 1
 

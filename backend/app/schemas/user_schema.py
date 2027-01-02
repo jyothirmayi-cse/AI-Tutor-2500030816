@@ -1,25 +1,46 @@
 from typing import Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
+
+
+Gender = Literal["Male", "Female", "Others"]
+EMAIL_PATTERN = r"^[^@\s]+@[^@\s]+\.[^@\s]+$"
 
 
 class UserRegisterRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
     full_name: str = Field(..., min_length=3, max_length=100)
-    gender: str = ""
-    location: str = ""
-    email: str = Field(..., pattern=r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
+    gender: Gender
+    location: str = Field(default="", max_length=150)
+    email: str = Field(..., min_length=6, max_length=254, pattern=EMAIL_PATTERN)
     username: str = Field(..., min_length=3, max_length=50)
-    password: str = Field(..., min_length=8)
-    contact_number: str = ""
+    password: str = Field(..., min_length=8, max_length=128)
+    contact_number: str = Field(default="", max_length=20)
+    role: Literal["learner", "instructor", "admin"] = "learner"
+
+
+class InstructorCreateRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    full_name: str = Field(..., min_length=3, max_length=100)
+    gender: Gender
+    location: str = Field(default="", max_length=150)
+    email: str = Field(..., min_length=6, max_length=254, pattern=EMAIL_PATTERN)
+    username: str = Field(..., min_length=3, max_length=50)
+    password: str = Field(..., min_length=8, max_length=128)
+    contact_number: str = Field(default="", max_length=20)
 
 
 class UserUpdateRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
     full_name: str | None = Field(default=None, min_length=3, max_length=100)
-    gender: str | None = None
-    location: str | None = None
-    email: str | None = Field(default=None, pattern=r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
+    gender: Gender | None = None
+    location: str | None = Field(default=None, max_length=150)
+    email: str | None = Field(default=None, min_length=6, max_length=254, pattern=EMAIL_PATTERN)
     username: str | None = Field(default=None, min_length=3, max_length=50)
-    contact_number: str | None = None
+    contact_number: str | None = Field(default=None, max_length=20)
     role: Literal["admin", "instructor", "learner"] | None = None
 
 
@@ -30,12 +51,14 @@ class UserStatusRequest(BaseModel):
 class UserResponse(BaseModel):
     id: str
     full_name: str
-    gender: str = ""
+    # Existing database records may contain legacy or differently-cased values.
+    # Registration and profile updates remain constrained by the Gender Literal.
+    gender: str
     location: str = ""
     email: str
     username: str
     contact_number: str = ""
-    role: str
+    role: Literal["admin", "instructor", "learner"]
     is_active: bool
 
 

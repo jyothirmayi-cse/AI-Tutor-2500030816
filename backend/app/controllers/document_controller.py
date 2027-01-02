@@ -285,6 +285,7 @@ def ask_document_question_controller(
             prompt_mode=request.prompt_mode,
             response_format=request.response_format,
             reasoning_mode=request.reasoning_mode,
+            course_id=request.course_id,
             enable_llm_judge=request.enable_llm_judge,
             current_user=current_user
         )
