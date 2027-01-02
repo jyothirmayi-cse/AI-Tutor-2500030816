@@ -63,7 +63,7 @@ def handle_transformer_error(error: Exception, operation: str):
     "/encoder",
     response_model=EncoderResponse,
     summary="BERT Encoder - Text Encoding",
-    description="Encodes the input with BERT. Submit non-empty text to view tokens, embedding dimensions, pooled embedding shape, attention-layer details and inference time. The model loads on first use.",,
+    description="Encodes the input with BERT. Submit non-empty text to view tokens, embedding dimensions, pooled embedding shape, attention-layer details and inference time. The model loads on first use.",
         tags=["Public - Transformer"])
 def bert_encoder(request: TransformerRequest):
     try:
@@ -81,7 +81,7 @@ def bert_encoder(request: TransformerRequest):
     "/decoder",
     response_model=GenerationResponse,
     summary="GPT-2 Decoder - Text Generation",
-    description="Generates text with GPT-2. Provide a prompt and set max_new_tokens. Use do_sample=true for sampling with temperature and top_p, or false for greedy decoding. The model loads on first use.",,
+    description="Generates text with GPT-2. Provide a prompt and set max_new_tokens. Use do_sample=true for sampling with temperature and top_p, or false for greedy decoding. The model loads on first use.",
         tags=["Public - Transformer"])
 def gpt2_decoder(request: TransformerGenerationRequest):
     try:
@@ -105,7 +105,7 @@ def gpt2_decoder(request: TransformerGenerationRequest):
     "/seq2seq-generate",
     response_model=Seq2SeqGenerationResponse,
     summary="FLAN-T5 - Encoder-Decoder Text Generation",
-    description="Runs instruction-based text generation with FLAN-T5. Provide a task such as explaining, summarising or answering a question and set max_new_tokens. The model loads on first use.",,
+    description="Runs instruction-based text generation with FLAN-T5. Provide a task such as explaining, summarising or answering a question and set max_new_tokens. The model loads on first use.",
         tags=["Public - Transformer"])
 def flan_t5_generation(request: Seq2SeqGenerationRequest):
     try:
@@ -129,7 +129,7 @@ def flan_t5_generation(request: Seq2SeqGenerationRequest):
     "/translate",
     response_model=TranslationResponse,
     summary="mT5 - Multilingual Translation",
-    description="Translates text using the configured mT5 checkpoint. Select source_language and target_language from the configured language list. This implementation supports English-to-other-language and other-language-to-English directions. The model loads on first use.",,
+    description="Translates text using the configured mT5 checkpoint. Select source_language and target_language from the configured language list. This implementation supports English-to-other-language and other-language-to-English directions. The model loads on first use.",
         tags=["Public - Transformer"])
 def mt5_translation(request: TranslationRequest):
     try:
@@ -152,7 +152,7 @@ def mt5_translation(request: TranslationRequest):
     "/autoregressive",
     response_model=AutoregressiveResponse,
     summary="GPT-2 - Autoregressive Decoding Strategies",
-    description="Demonstrates GPT-2 autoregressive generation. Choose greedy, random, temperature, top_k, top_p or beam_search and adjust the relevant parameters. The response includes generated tokens and step details where available. The model loads on first use.",,
+    description="Demonstrates GPT-2 autoregressive generation. Choose greedy, random, temperature, top_k, top_p or beam_search and adjust the relevant parameters. The response includes generated tokens and step details where available. The model loads on first use.",
         tags=["Public - Transformer"])
 def autoregressive_generation(request: AutoregressiveRequest):
     try:

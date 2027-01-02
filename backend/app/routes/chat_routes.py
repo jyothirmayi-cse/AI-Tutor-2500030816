@@ -13,7 +13,7 @@ router = APIRouter(prefix="/chat")
 @router.get(
     "/prompt-options",
     summary="Get supported AI Tutor prompt options",
-    description="Returns the prompt modes and response controls accepted by POST /chat/ask. Does not expose internal system prompts.",,
+    description="Returns the prompt modes and response controls accepted by POST /chat/ask. Does not expose internal system prompts.",
         tags=["Shared - AI Tutor"])
 def get_prompt_options(current_user=Depends(get_current_user)):
     return {

@@ -32,7 +32,7 @@ def register_user(user_data: UserRegisterRequest):
     response_model=UserResponse,
     status_code=status.HTTP_201_CREATED,
     summary="Create instructor account (admin)",
-    description="Creates an active instructor account. Admin access is required. Public registration also accepts instructor and admin roles.",,
+    description="Creates an active instructor account. Admin access is required. Public registration also accepts instructor and admin roles.",
         tags=["Admin - User Management"])
 def create_instructor(
     user_data: InstructorCreateRequest,
