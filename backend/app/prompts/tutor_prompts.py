@@ -2,6 +2,7 @@
 
 from app.prompts.course_prompt_configs import DEFAULT_COURSE_ID, get_course_prompt_config
 from app.prompts.role_system_prompts import SYSTEM_PROMPTS
+from app.prompts.tutor_system_prompt import TUTOR_SYSTEM_PROMPT
 from app.prompts.user_prompt_templates import USER_PROMPT_TEMPLATE
 
 
@@ -33,7 +34,7 @@ def build_course_prompt(
     course_id: str = DEFAULT_COURSE_ID,
     reasoning_mode: bool = False,
 ) -> str:
-    """Combine authenticated role instructions and course-specific settings."""
+    """Compose shared tutor behaviour, authenticated role and dynamic course context."""
     mode = (prompt_mode or "zero_shot").strip().lower()
     if mode not in {"zero_shot", "one_shot", "few_shot"}:
         raise ValueError("prompt_mode must be zero_shot, one_shot or few_shot.")
@@ -67,8 +68,9 @@ def build_course_prompt(
         question=(question or "").strip(),
     )
     return (
-        f"SYSTEM INSTRUCTIONS:\n{SYSTEM_PROMPTS[role].strip()}\n\n"
+        "SHARED TUTOR SYSTEM INSTRUCTIONS:\n"
+        f"{TUTOR_SYSTEM_PROMPT.strip()}\n\n"
+        "AUTHENTICATED ROLE INSTRUCTIONS:\n"
+        f"{SYSTEM_PROMPTS[role].strip()}\n\n"
         f"COURSE AND USER PROMPT:\n{user_prompt.strip()}"
     )
-
-
