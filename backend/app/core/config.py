@@ -33,6 +33,10 @@ class Settings(BaseSettings):
 
     APP_RELOAD: bool = True
 
+    # Used to sign login access tokens. Set a long random value in .env.
+    SECRET_KEY: str = "change-this-secret-key-before-deployment"
+    ACCESS_TOKEN_EXPIRE_MINUTES: int = 60
+
 
     # ========================================================
     # 3. DATABASE CONFIGURATION

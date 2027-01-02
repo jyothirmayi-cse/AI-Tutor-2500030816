@@ -8,6 +8,7 @@ import io
 import re
 import time
 import logging
+import math
 
 from datetime import datetime, timezone
 from pathlib import Path
@@ -65,6 +66,7 @@ from app.integrations.chroma_integration import (
     add_document_chunks,
     search_similar_chunks,
     delete_document_vectors,
+    get_document_chunks,
 )
 
 from app.services.llm_service import generate_response
@@ -1035,8 +1037,134 @@ def calculate_keyword_score(
 
 
 # ============================================================
-# 17. KEYWORD-BASED DOCUMENT RETRIEVAL
+# 17. BM25 KEYWORD-BASED DOCUMENT RETRIEVAL
 # ============================================================
+
+def calculate_bm25_scores(
+    question: str,
+    chunks: list[dict],
+    k1: float = 1.5,
+    b: float = 0.75
+):
+    """
+    Calculates BM25 relevance scores across the supplied chunk corpus.
+
+    BM25 uses term frequency, inverse document frequency and document
+    length normalisation. No additional package or model is required.
+    """
+
+    if not chunks:
+        return []
+
+    if k1 <= 0 or not 0 <= b <= 1:
+        raise ValueError(
+            "BM25 requires k1 > 0 and b between 0 and 1."
+        )
+
+    query_terms = [
+        token
+        for token in tokenize_text(question)
+        if token not in STOP_WORDS and len(token) > 1
+    ]
+
+    if not query_terms:
+        return [0.0] * len(chunks)
+
+    tokenized_documents = [
+        [
+            token
+            for token in tokenize_text(chunk.get("content", ""))
+            if token not in STOP_WORDS and len(token) > 1
+        ]
+        for chunk in chunks
+    ]
+
+    document_count = len(tokenized_documents)
+
+    document_lengths = [
+        len(tokens)
+        for tokens in tokenized_documents
+    ]
+
+    average_document_length = (
+        sum(document_lengths) / document_count
+        if document_count else 0.0
+    )
+
+    if average_document_length == 0:
+        return [0.0] * document_count
+
+    document_frequencies = {}
+
+    for tokens in tokenized_documents:
+        for term in set(tokens):
+            document_frequencies[term] = (
+                document_frequencies.get(term, 0) + 1
+            )
+
+    query_term_frequencies = {}
+
+    for term in query_terms:
+        query_term_frequencies[term] = (
+            query_term_frequencies.get(term, 0) + 1
+        )
+
+    scores = []
+
+    for tokens, document_length in zip(
+        tokenized_documents,
+        document_lengths
+    ):
+
+        term_frequencies = {}
+
+        for term in tokens:
+            term_frequencies[term] = (
+                term_frequencies.get(term, 0) + 1
+            )
+
+        score = 0.0
+
+        for term, query_frequency in query_term_frequencies.items():
+
+            frequency = term_frequencies.get(term, 0)
+
+            if frequency == 0:
+                continue
+
+            document_frequency = document_frequencies.get(term, 0)
+
+            inverse_document_frequency = math.log(
+                1.0
+                + (
+                    document_count - document_frequency + 0.5
+                ) / (
+                    document_frequency + 0.5
+                )
+            )
+
+            length_normalisation = (
+                frequency
+                + k1 * (
+                    1.0 - b
+                    + b * document_length / average_document_length
+                )
+            )
+
+            term_score = (
+                inverse_document_frequency
+                * (
+                    frequency * (k1 + 1.0)
+                )
+                / length_normalisation
+            )
+
+            score += term_score * query_frequency
+
+        scores.append(round(score, 6))
+
+    return scores
+
 
 def retrieve_keyword_matches(
     question: str,
@@ -1044,129 +1172,147 @@ def retrieve_keyword_matches(
     top_k: int = DEFAULT_TOP_K
 ):
     """
-    Retrieves document chunks using the existing lexical method.
+    Retrieves keyword-relevant chunks from ChromaDB and ranks
+    them using BM25 while retaining exact-term matching.
     """
+
+    if top_k < 1:
+        raise ValueError(
+            "top_k must be greater than zero."
+        )
+
+    exact_terms = extract_exact_terms(question)
 
     documents = get_all_documents()
 
-    exact_terms = extract_exact_terms(
-        question
+    completed_documents = {
+        document.get("document_id"): document
+        for document in documents
+        if document.get("status") == "completed"
+        and document.get("document_id")
+    }
+
+    if document_id:
+        completed_documents = {
+            current_id: document
+            for current_id, document in completed_documents.items()
+            if current_id == document_id
+        }
+
+    if not completed_documents:
+        return []
+
+    stored_chunks = get_document_chunks(
+        document_id=document_id
+    )
+
+    eligible_chunks = []
+
+    for chunk in stored_chunks:
+
+        current_document_id = chunk.get("document_id")
+        document = completed_documents.get(current_document_id)
+
+        if not document:
+            continue
+
+        content = chunk.get("content") or ""
+
+        if not content.strip():
+            continue
+
+        chunk["filename"] = (
+            chunk.get("filename")
+            or document.get("filename", "")
+        )
+
+        eligible_chunks.append(chunk)
+
+    if not eligible_chunks:
+        return []
+
+    bm25_scores = calculate_bm25_scores(
+        question=question,
+        chunks=eligible_chunks
+    )
+
+    maximum_bm25_score = max(
+        bm25_scores,
+        default=0.0
     )
 
     candidates = []
 
-    for document in documents:
+    for chunk, bm25_score in zip(
+        eligible_chunks,
+        bm25_scores
+    ):
 
-        current_document_id = document.get(
-            "document_id"
+        content = chunk["content"]
+
+        exact_matches = [
+            term
+            for term in exact_terms
+            if contains_exact_term(content, term)
+        ]
+
+        if not exact_matches and bm25_score <= 0:
+            continue
+
+        # Normalise BM25 for compatibility with the existing
+        # hybrid retrieval score fields.
+        normalized_bm25_score = (
+            bm25_score / maximum_bm25_score
+            if maximum_bm25_score > 0
+            else 0.0
         )
 
-        if document_id and current_document_id != document_id:
-            continue
+        candidates.append({
 
-        if document.get("status") != "completed":
-            continue
+            "document_id": chunk.get("document_id"),
 
-        relative_path = document.get("file_path")
+            "filename": chunk.get("filename", ""),
 
-        if not relative_path:
-            continue
+            "chunk_id": chunk.get("chunk_id"),
 
-        file_path = (
-            BACKEND_DIR / relative_path
-        ).resolve()
+            "content": content,
 
-        if not file_path.is_relative_to(
-            RAG_DOCUMENTS_DIR.resolve()
-        ):
-            continue
+            "page_number": chunk.get("page_number"),
 
-        if not file_path.is_file():
-            continue
+            "sheet_name": chunk.get("sheet_name"),
 
-        try:
+            "row_number": chunk.get("row_number"),
 
-            file_content = file_path.read_bytes()
+            "source_location": chunk.get("source_location"),
 
-            units, _ = extract_document_units(
-                file_content,
-                document.get("filename", file_path.name)
+            "similarity_score": (
+                1.0
+                if exact_matches
+                else round(normalized_bm25_score, 4)
+            ),
+
+            "exact_match_count": len(exact_matches),
+
+            "exact_matches": exact_matches,
+
+            "lexical_score": round(
+                normalized_bm25_score,
+                4
+            ),
+
+            "bm25_score": bm25_score,
+
+            "semantic_score": 0.0,
+
+            "retrieval_type": (
+                "exact" if exact_matches else "bm25"
             )
-
-            chunks = create_text_chunks(
-                units
-            )
-
-            for chunk_index, chunk in enumerate(chunks):
-
-                content = chunk["content"]
-
-                exact_matches = [
-                    term
-                    for term in exact_terms
-                    if contains_exact_term(content, term)
-                ]
-
-                lexical_score = calculate_keyword_score(
-                    question,
-                    content
-                )
-
-                if not exact_matches and lexical_score <= 0:
-                    continue
-
-                metadata = chunk["metadata"]
-
-                candidates.append({
-
-                    "document_id": current_document_id,
-
-                    "filename": document.get("filename", ""),
-
-                    "chunk_id": (
-                        f"{current_document_id}_{chunk_index}"
-                    ),
-
-                    "content": content,
-
-                    "page_number": metadata.get("page_number"),
-
-                    "sheet_name": metadata.get("sheet_name"),
-
-                    "row_number": metadata.get("row_number"),
-
-                    "source_location": metadata.get("source_location"),
-
-                    "similarity_score": (
-                        1.0 if exact_matches else lexical_score
-                    ),
-
-                    "exact_match_count": len(exact_matches),
-
-                    "exact_matches": exact_matches,
-
-                    "lexical_score": lexical_score,
-
-                    "semantic_score": 0.0,
-
-                    "retrieval_type": (
-                        "exact" if exact_matches else "keyword"
-                    )
-                })
-
-        except Exception:
-
-            logger.exception(
-                "Keyword retrieval failed for document %s",
-                current_document_id
-            )
-
-            continue
+        })
 
     candidates.sort(
         key=lambda item: (
             item["exact_match_count"],
-            item["lexical_score"]
+            item["bm25_score"]
         ),
         reverse=True
     )
@@ -1184,8 +1330,11 @@ def retrieve_relevant_chunks(
     top_k: int = DEFAULT_TOP_K
 ):
     """
-    Combines ChromaDB semantic retrieval with exact and
-    keyword-based retrieval.
+    Combines semantic and BM25 retrieval using Reciprocal Rank
+    Fusion (RRF). Exact literal matches receive priority.
+
+    RRF combines ranked result lists without directly comparing
+    raw cosine similarity and BM25 score scales.
     """
 
     if top_k < 1:
@@ -1203,79 +1352,162 @@ def retrieve_relevant_chunks(
         document_id=document_id
     )
 
+    # Apply the same completed-document eligibility rule to semantic
+    # results as keyword retrieval. This prevents stale or orphaned
+    # ChromaDB vectors from being supplied to the language model.
+    completed_document_ids = {
+        document.get("document_id")
+        for document in get_all_documents()
+        if document.get("status") == "completed"
+        and document.get("document_id")
+    }
+
+    semantic_results = [
+        chunk
+        for chunk in semantic_results
+        if chunk.get("document_id") in completed_document_ids
+        and chunk.get("chunk_id")
+        and chunk.get("content")
+    ]
+
     keyword_results = retrieve_keyword_matches(
         question=question,
         document_id=document_id,
         top_k=top_k
     )
 
+    # Keep only chunks with the identifiers and text required for
+    # reliable source references and answer generation.
+    keyword_results = [
+        chunk
+        for chunk in keyword_results
+        if chunk.get("document_id")
+        and chunk.get("chunk_id")
+        and isinstance(chunk.get("content"), str)
+        and chunk.get("content").strip()
+    ]
+
+    # RRF constant reduces the influence of small rank differences.
+    rrf_constant = 60
+
     merged = {}
 
-    for chunk in semantic_results:
-
-        key = (
+    def get_chunk_key(chunk):
+        return (
             chunk.get("document_id"),
             chunk.get("chunk_id")
         )
 
-        chunk["semantic_score"] = float(
-            chunk.get("similarity_score") or 0.0
+    def ensure_candidate(chunk):
+        key = get_chunk_key(chunk)
+
+        if key not in merged:
+            merged[key] = {
+                **chunk,
+                "semantic_score": 0.0,
+                "lexical_score": 0.0,
+                "bm25_score": 0.0,
+                "exact_match_count": 0,
+                "exact_matches": [],
+                "semantic_rank": None,
+                "keyword_rank": None,
+                "rrf_score": 0.0,
+                "retrieval_type": "unknown"
+            }
+
+        return merged[key]
+
+    # Add semantic ranks and preserve the original cosine score.
+    for rank, chunk in enumerate(
+        semantic_results,
+        start=1
+    ):
+
+        candidate = ensure_candidate(chunk)
+
+        candidate["semantic_score"] = float(
+            chunk.get("semantic_score")
+            or chunk.get("similarity_score")
+            or 0.0
         )
 
-        chunk["lexical_score"] = 0.0
-        chunk["exact_match_count"] = 0
-        chunk["retrieval_type"] = "semantic"
+        candidate["semantic_rank"] = rank
 
-        merged[key] = chunk
-
-    for chunk in keyword_results:
-
-        key = (
-            chunk.get("document_id"),
-            chunk.get("chunk_id")
+        candidate["rrf_score"] += (
+            1.0 / (rrf_constant + rank)
         )
 
-        existing = merged.get(key)
+    # Add BM25 ranks and exact-match information.
+    for rank, chunk in enumerate(
+        keyword_results,
+        start=1
+    ):
 
-        if existing:
+        candidate = ensure_candidate(chunk)
 
-            existing["lexical_score"] = (
-                chunk.get("lexical_score", 0.0)
-            )
+        candidate["lexical_score"] = float(
+            chunk.get("lexical_score") or 0.0
+        )
 
-            existing["exact_match_count"] = (
-                chunk.get("exact_match_count", 0)
-            )
+        candidate["bm25_score"] = float(
+            chunk.get("bm25_score") or 0.0
+        )
 
-            existing["exact_matches"] = (
-                chunk.get("exact_matches", [])
-            )
+        candidate["exact_match_count"] = int(
+            chunk.get("exact_match_count") or 0
+        )
 
-            existing["retrieval_type"] = (
-                "exact"
-                if existing["exact_match_count"]
-                else "hybrid"
-            )
+        candidate["exact_matches"] = (
+            chunk.get("exact_matches") or []
+        )
 
-            existing["similarity_score"] = (
-                1.0
-                if existing["exact_match_count"]
-                else existing.get("semantic_score", 0.0)
-            )
+        candidate["keyword_rank"] = rank
 
-        else:
-
-            merged[key] = chunk
+        candidate["rrf_score"] += (
+            1.0 / (rrf_constant + rank)
+        )
 
     results = list(
         merged.values()
     )
 
+    for candidate in results:
+
+        has_semantic = (
+            candidate["semantic_rank"] is not None
+        )
+
+        has_keyword = (
+            candidate["keyword_rank"] is not None
+        )
+
+        if candidate["exact_match_count"] > 0:
+            candidate["retrieval_type"] = "exact"
+
+        elif has_semantic and has_keyword:
+            candidate["retrieval_type"] = "hybrid"
+
+        elif has_keyword:
+            candidate["retrieval_type"] = "bm25"
+
+        else:
+            candidate["retrieval_type"] = "semantic"
+
+        # Exact matches are prioritised. Remaining candidates
+        # are ranked by fused retrieval score.
+        candidate["similarity_score"] = (
+            1.0
+            if candidate["exact_match_count"] > 0
+            else round(candidate["rrf_score"], 6)
+        )
+
     results.sort(
         key=lambda item: (
+            item.get("exact_match_count", 0) > 0,
             item.get("exact_match_count", 0),
-            item.get("lexical_score", 0.0),
-            item.get("semantic_score", 0.0)
+            item.get("rrf_score", 0.0),
+            item.get("semantic_score", 0.0),
+            item.get("bm25_score", 0.0)
         ),
         reverse=True
     )

@@ -1,14 +1,9 @@
-
-# ============================================================
-# 1. IMPORT REQUIRED MODULES
-# ============================================================
-
 from typing import List
 
-from fastapi import APIRouter, UploadFile, File, Query
+from fastapi import APIRouter, UploadFile, File, Query, Depends
 
+from app.core.security import get_current_admin, get_current_user
 from app.schemas.document_schema import RAGQuestionRequest
-
 from app.controllers.document_controller import (
     upload_documents_controller,
     get_document_controller,
@@ -19,159 +14,66 @@ from app.controllers.document_controller import (
     get_document_rag_messages_controller,
 )
 
-
-# ============================================================
-# 2. DOCUMENT ROUTER CONFIGURATION
-# ============================================================
-
-router = APIRouter(
-    prefix="/documents",
-    tags=["Documents and RAG"]
-)
+router = APIRouter(prefix="/documents", tags=["Documents and RAG"])
 
 
-# ============================================================
-# 3. UPLOAD AND PROCESS DOCUMENTS
-# ============================================================
-
-@router.post(
-    "/upload",
-    summary="Upload and process documents",
-    description=(
-        "Upload between 1 and 5 documents in one request. "
-        "Supported formats: PDF, DOCX, TXT, CSV and XLSX. "
-        "Each file is processed independently and receives its own document ID. "
-        "The response contains an individual success or failure result for every file."
-    )
-)
+@router.post("/upload", summary="Upload and process documents")
 async def upload_documents(
-    files: List[UploadFile] = File(
-        ...,
-        description=(
-            "Select between 1 and 5 files. "
-            "Supported formats: PDF, DOCX, TXT, CSV and XLSX."
-        )
-    )
+    files: List[UploadFile] = File(...),
+    _admin=Depends(get_current_admin)
 ):
     return await upload_documents_controller(files)
 
 
-# ============================================================
-# 4. GET ALL DOCUMENT RAG CONVERSATIONS FOR A USER
-# ============================================================
-
-@router.get(
-    "/conversations/{user_id}",
-    summary="Get Document RAG conversation history",
-    description=(
-        "Retrieves all Document RAG conversations belonging to "
-        "the specified user. Normal AI Tutor chat conversations "
-        "are excluded."
-    )
-)
+@router.get("/conversations/{user_id}", summary="Get Document RAG conversation history")
 def get_document_rag_conversations(
-    user_id: str
+    user_id: str,
+    current_user=Depends(get_current_user)
 ):
-    return get_document_rag_conversations_controller(
-        user_id=user_id
-    )
+    authenticated_user_id = str(current_user["_id"])
+    if user_id != authenticated_user_id and current_user.get("role") != "admin":
+        from fastapi import HTTPException, status
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="You cannot access another user's conversations.")
+    return get_document_rag_conversations_controller(user_id=user_id)
 
 
-# ============================================================
-# 5. GET MESSAGES FROM A DOCUMENT RAG CONVERSATION
-# ============================================================
-
-@router.get(
-    "/conversations/{conversation_id}/messages",
-    summary="Get Document RAG conversation messages",
-    description=(
-        "Retrieves all user and assistant messages from a "
-        "Document RAG conversation. The user_id query parameter "
-        "is required to validate conversation ownership. "
-        "Retrieved source references are included in assistant messages."
-    )
-)
+@router.get("/conversations/{conversation_id}/messages", summary="Get Document RAG conversation messages")
 def get_document_rag_messages(
     conversation_id: str,
-    user_id: str = Query(
-        ...,
-        description="User ID who owns the conversation."
-    )
+    user_id: str = Query(...),
+    current_user=Depends(get_current_user)
 ):
+    authenticated_user_id = str(current_user["_id"])
+    if user_id != authenticated_user_id and current_user.get("role") != "admin":
+        from fastapi import HTTPException, status
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="You cannot access another user's conversation.")
     return get_document_rag_messages_controller(
         conversation_id=conversation_id,
         user_id=user_id
     )
 
 
-# ============================================================
-# 6. GET ALL UPLOADED DOCUMENTS
-# ============================================================
-
-@router.get(
-    "/",
-    summary="Get all uploaded documents",
-    description="Retrieves the metadata of all uploaded documents."
-)
-def get_all_documents():
-
+@router.get("/", summary="Get all uploaded documents")
+def get_all_documents(_admin=Depends(get_current_admin)):
     return get_documents_controller()
 
 
-# ============================================================
-# 7. GET DOCUMENT DETAILS
-# ============================================================
-
-@router.get(
-    "/{document_id}",
-    summary="Get document details",
-    description="Retrieves details of a document using its document ID."
-)
-def get_document(document_id: str):
-
-    return get_document_controller(
-        document_id
-    )
+@router.get("/{document_id}", summary="Get document details")
+def get_document(document_id: str, _admin=Depends(get_current_admin)):
+    return get_document_controller(document_id)
 
 
-# ============================================================
-# 8. DELETE DOCUMENT
-# ============================================================
-
-@router.delete(
-    "/{document_id}",
-    summary="Delete a document",
-    description=(
-        "Deletes the document, its stored file "
-        "and associated vector embeddings."
-    )
-)
-def delete_document(document_id: str):
-
-    return delete_document_controller(
-        document_id
-    )
+@router.delete("/{document_id}", summary="Delete a document")
+def delete_document(document_id: str, _admin=Depends(get_current_admin)):
+    return delete_document_controller(document_id)
 
 
-# ============================================================
-# 9. ASK QUESTIONS USING DOCUMENT RAG
-# ============================================================
-
-@router.post(
-    "/ask",
-    summary="Ask a question using Document RAG",
-    description=(
-        "Retrieves relevant chunks from uploaded documents "
-        "and generates an answer using the configured LLM provider. "
-        "The user ID is required. An optional conversation ID "
-        "continues an existing Document RAG conversation. "
-        "If no conversation ID is supplied, a new conversation is created."
-    )
-)
+@router.post("/ask", summary="Ask a question using Document RAG")
 def ask_question(
-    request: RAGQuestionRequest
+    request: RAGQuestionRequest,
+    current_user=Depends(get_current_user)
 ):
-
-    return ask_document_question_controller(
-        request
+    authenticated_request = request.model_copy(
+        update={"user_id": str(current_user["_id"])}
     )
+    return ask_document_question_controller(authenticated_request)

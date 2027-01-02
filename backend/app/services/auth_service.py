@@ -1,32 +1,32 @@
+from app.core.security import create_access_token, verify_password
 from app.repositories import user_repository
-from app.core.security import verify_password
 
 
 def login_user(username: str, password: str):
+    user = user_repository.find_user_by_username(username.strip())
 
-    # Find user by username
-    user = user_repository.find_user_by_username(username)
-
-    if not user:
+    if not user or not verify_password(password, user.get("password_hash", "")):
         raise ValueError("Invalid username or password")
 
-    # Check account status
     if not user.get("is_active", False):
         raise ValueError("User account is inactive")
 
-    # Verify password
-    if not verify_password(password, user["password_hash"]):
-        raise ValueError("Invalid username or password")
-
-    # Return user profile
-    return {
+    public_user = {
         "id": str(user["_id"]),
-        "full_name": user["full_name"],
-        "gender": user["gender"],
-        "location": user["location"],
-        "email": user["email"],
-        "username": user["username"],
-        "contact_number": user["contact_number"],
-        "role": user["role"],
-        "is_active": user["is_active"]
+        "full_name": user.get("full_name", ""),
+        "gender": user.get("gender", ""),
+        "location": user.get("location", ""),
+        "email": user.get("email", ""),
+        "username": user.get("username", ""),
+        "contact_number": user.get("contact_number", ""),
+        "role": user.get("role", "learner"),
+        "is_active": user.get("is_active", False)
+    }
+
+    return {
+        "access_token": create_access_token(
+            user_id=public_user["id"],
+            role=public_user["role"]
+        ),
+        "user": public_user
     }

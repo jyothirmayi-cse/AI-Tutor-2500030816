@@ -150,8 +150,10 @@ def add_document_chunks(
 
             metadatas.append(metadata)
 
-        # Store vectors and their corresponding source data.
-        collection.add(
+        # Upsert makes retries and re-processing idempotent for
+        # stable document/chunk IDs. Existing records are replaced
+        # rather than causing duplicate-ID insertion failures.
+        collection.upsert(
             ids=ids,
             documents=chunks,
             embeddings=embeddings,
@@ -370,3 +372,118 @@ def get_collection_info():
         raise RuntimeError(
             f"Unable to retrieve collection information: {error}"
         ) from error
+
+
+# ============================================================
+# 8. RETRIEVE STORED DOCUMENT CHUNKS
+# ============================================================
+
+DEFAULT_BATCH_SIZE = 500
+
+
+def get_document_chunks(
+    document_id: str = None,
+    batch_size: int = DEFAULT_BATCH_SIZE
+):
+    """
+    Retrieves stored document chunks without loading embeddings.
+
+    An optional document ID restricts retrieval to one document.
+    Pagination avoids requesting the entire collection in one call.
+    """
+
+    if not isinstance(batch_size, int) or batch_size < 1:
+        raise ValueError(
+            "batch_size must be a positive integer."
+        )
+
+    try:
+
+        collection = get_document_collection()
+
+        where_filter = None
+
+        if document_id:
+            where_filter = {
+                "document_id": document_id
+            }
+
+        retrieved_chunks = []
+        offset = 0
+
+        while True:
+
+            results = collection.get(
+                where=where_filter,
+                limit=batch_size,
+                offset=offset,
+                include=[
+                    "documents",
+                    "metadatas"
+                ]
+            )
+
+            ids = results.get("ids") or []
+            documents = results.get("documents") or []
+            metadatas = results.get("metadatas") or []
+
+            if not ids:
+                break
+
+            for chunk_id, content, metadata in zip(
+                ids,
+                documents,
+                metadatas
+            ):
+
+                if not content:
+                    continue
+
+                metadata = metadata or {}
+
+                retrieved_chunks.append({
+
+                    "document_id": metadata.get("document_id"),
+
+                    "filename": metadata.get("filename"),
+
+                    "chunk_id": metadata.get(
+                        "chunk_id",
+                        chunk_id
+                    ),
+
+                    "page_number": metadata.get("page_number"),
+
+                    "sheet_name": metadata.get("sheet_name"),
+
+                    "row_number": metadata.get("row_number"),
+
+                    "source_location": metadata.get("source_location"),
+
+                    "file_type": metadata.get("file_type"),
+
+                    "content": content
+                })
+
+            offset += len(ids)
+
+            if len(ids) < batch_size:
+                break
+
+        logger.info(
+            "Retrieved %s stored chunks from ChromaDB",
+            len(retrieved_chunks)
+        )
+
+        return retrieved_chunks
+
+    except Exception as error:
+
+        logger.exception(
+            "Unable to retrieve stored document chunks."
+        )
+
+        raise RuntimeError(
+            f"Unable to retrieve stored document chunks: {error}"
+        ) from error
+

@@ -1,51 +1,88 @@
+from app.core.security import hash_password
 from app.models.user_model import create_user_document
 from app.repositories import user_repository
-from app.core.security import hash_password
+
+
+def _public_user(user):
+    return {
+        "id": str(user.get("_id", user.get("id", ""))),
+        "full_name": user.get("full_name", ""),
+        "gender": user.get("gender", ""),
+        "location": user.get("location", ""),
+        "email": user.get("email", ""),
+        "username": user.get("username", ""),
+        "contact_number": user.get("contact_number", ""),
+        "role": user.get("role", "learner"),
+        "is_active": user.get("is_active", False)
+    }
 
 
 def register_user(user_data):
-    # Check duplicate email
-    existing_email = user_repository.find_user_by_email(
-        user_data.email
-    )
+    email = str(user_data.email).strip().lower()
+    username = user_data.username.strip()
 
-    if existing_email:
+    if user_repository.find_user_by_email(email):
         raise ValueError("Email already registered")
-
-    # Check duplicate username
-    existing_username = user_repository.find_user_by_username(
-        user_data.username
-    )
-
-    if existing_username:
+    if user_repository.find_user_by_username(username):
         raise ValueError("Username already taken")
 
-    # Hash password
-    hashed_password = hash_password(user_data.password)
-
-    # Create MongoDB document
     user_document = create_user_document(
-        full_name=user_data.full_name,
+        full_name=user_data.full_name.strip(),
         gender=user_data.gender,
         location=user_data.location,
-        email=user_data.email,
-        username=user_data.username,
-        password_hash=hashed_password,
+        email=email,
+        username=username,
+        password_hash=hash_password(user_data.password),
         contact_number=user_data.contact_number,
         role="learner"
     )
-
-    # Save user
     user_id = user_repository.create_user(user_document)
+    user_document["_id"] = user_id
+    return _public_user(user_document)
 
-    return {
-        "id": str(user_id),
-        "full_name": user_data.full_name,
-        "gender": user_data.gender,
-        "location": user_data.location,
-        "email": user_data.email,
-        "username": user_data.username,
-        "contact_number": user_data.contact_number,
-        "role": "learner",
-        "is_active": True
-    }
+
+def list_users():
+    return [_public_user(user) for user in user_repository.get_all_users()]
+
+
+def get_user(user_id: str):
+    user = user_repository.find_user_by_id(user_id)
+    if not user:
+        raise ValueError("User not found")
+    return _public_user(user)
+
+
+def update_user(user_id: str, update_data):
+    changes = update_data.model_dump(exclude_unset=True)
+    if not changes:
+        raise ValueError("At least one field must be provided")
+
+    if "email" in changes:
+        changes["email"] = str(changes["email"]).strip().lower()
+        existing = user_repository.find_user_by_email(changes["email"])
+        if existing and str(existing["_id"]) != user_id:
+            raise ValueError("Email already registered")
+
+    if "username" in changes:
+        changes["username"] = changes["username"].strip()
+        existing = user_repository.find_user_by_username(changes["username"])
+        if existing and str(existing["_id"]) != user_id:
+            raise ValueError("Username already taken")
+
+    user = user_repository.update_user(user_id, changes)
+    if not user:
+        raise ValueError("User not found")
+    return _public_user(user)
+
+
+def set_user_status(user_id: str, is_active: bool):
+    user = user_repository.update_user(user_id, {"is_active": is_active})
+    if not user:
+        raise ValueError("User not found")
+    return _public_user(user)
+
+
+def remove_user(user_id: str):
+    if not user_repository.delete_user(user_id):
+        raise ValueError("User not found")
+    return {"success": True, "message": "User deleted successfully."}
