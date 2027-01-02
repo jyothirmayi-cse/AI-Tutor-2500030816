@@ -43,26 +43,7 @@ MAX_HISTORY_MESSAGES = settings.CHAT_MAX_HISTORY_MESSAGES
 
 
 # ============================================================
-# 3. AI TUTOR SYSTEM INSTRUCTION
-# ============================================================
-
-SYSTEM_INSTRUCTION = """
-You are an AI Tutor.
-
-Your responsibilities:
-1. Explain technical and academic concepts clearly.
-2. Use simple language appropriate for students.
-3. Provide examples when they help understanding.
-4. Break complex topics into logical steps.
-5. Use code examples when the question is programming-related.
-6. Do not invent facts, results, or references.
-7. If a question is unclear, ask the learner for clarification.
-8. Maintain the context of the ongoing conversation.
-"""
-
-
-# ============================================================
-# 4. BUILD CONVERSATION PROMPT
+# 3. BUILD CONVERSATION PROMPT
 # ============================================================
 
 def _build_prompt(
