@@ -47,22 +47,6 @@ def list_questions(
         _handle_error(error)
 
 
-@router.put("/questions/{question_id}", summary="Update quiz question (admin or assigned instructor)",
-    tags=["Instructor - Quiz Management"])
-def update_question(question_id: str, request: QuizQuestionUpdate, user=Depends(get_current_user)):
-    try:
-        return {"success": True, "question": quiz_service.update_question(question_id, request, user)}
-    except (ValueError, PermissionError) as error:
-        _handle_error(error)
-
-
-@router.delete("/questions/{question_id}", summary="Delete quiz question (admin or assigned instructor)",
-    tags=["Instructor - Quiz Management"])
-def delete_question(question_id: str, user=Depends(get_current_user)):
-    try:
-        return quiz_service.delete_question(question_id, user)
-    except (ValueError, PermissionError) as error:
-        _handle_error(error)
 
 
 @router.post("/retrieve", summary="Retrieve quiz questions without exposing answers",
