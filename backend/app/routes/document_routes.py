@@ -1,6 +1,6 @@
 from typing import List
 
-from fastapi import APIRouter, UploadFile, File, Query, Depends
+from fastapi import APIRouter, UploadFile, File, Query, Depends, Form, HTTPException, status
 
 from app.core.security import get_current_admin, get_current_user
 from app.schemas.document_schema import RAGQuestionRequest
@@ -20,9 +20,12 @@ router = APIRouter(prefix="/documents", tags=["Documents and RAG"])
 @router.post("/upload", summary="Upload and process documents", description="Upload supported PDF, DOCX, TXT, CSV or XLSX files. The backend extracts text, creates chunks, generates embeddings and stores them for RAG. Admin access is required.")
 async def upload_documents(
     files: List[UploadFile] = File(...),
-    _admin=Depends(get_current_admin)
+    course_id: str = Form(...),
+    current_user=Depends(get_current_user)
 ):
-    return await upload_documents_controller(files)
+    if current_user.get("role") not in {"admin", "instructor"}:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Admin or instructor access is required.")
+    return await upload_documents_controller(files, course_id=course_id, uploader=current_user)
 
 
 @router.get("/conversations/{user_id}", summary="Get Document RAG conversation history", description="Provide a user ID to list that user's Document RAG conversations. Users can view their own history; admins can view any user's history.")
@@ -53,19 +56,25 @@ def get_document_rag_messages(
     )
 
 
-@router.get("/", summary="Get all uploaded documents", description="Returns metadata and processing status for uploaded documents. Admin access is required.")
-def get_all_documents(_admin=Depends(get_current_admin)):
-    return get_documents_controller()
+@router.get("/", summary="List manageable course documents", description="Admins see all documents and processing states. Instructors see documents in their assigned courses, including failed or incomplete uploads.")
+def get_all_documents(current_user=Depends(get_current_user)):
+    if current_user.get("role") not in {"admin", "instructor"}:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Admin or instructor access is required.")
+    return get_documents_controller(current_user=current_user)
 
 
-@router.get("/{document_id}", summary="Get document details", description="Provide a document ID to retrieve its filename, type, processing status and chunk count. Admin access is required.")
-def get_document(document_id: str, _admin=Depends(get_current_admin)):
-    return get_document_controller(document_id)
+@router.get("/{document_id}", summary="Get accessible document details", description="Admins and assigned instructors can view document metadata for documents they are permitted to manage.")
+def get_document(document_id: str, current_user=Depends(get_current_user)):
+    if current_user.get("role") not in {"admin", "instructor"}:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Admin or instructor access is required.")
+    return get_document_controller(document_id, current_user=current_user)
 
 
-@router.delete("/{document_id}", summary="Delete a document", description="Deletes the selected document and its stored chunks and file. Admin access is required.")
-def delete_document(document_id: str, _admin=Depends(get_current_admin)):
-    return delete_document_controller(document_id)
+@router.delete("/{document_id}", summary="Delete an accessible course document", description="Admins can delete any document. Instructors can delete documents from their assigned courses.")
+def delete_document(document_id: str, current_user=Depends(get_current_user)):
+    if current_user.get("role") not in {"admin", "instructor"}:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Admin or instructor access is required.")
+    return delete_document_controller(document_id, current_user=current_user)
 
 
 @router.post("/ask", summary="Ask a question using Document RAG", description="Ask a question using all completed documents or restrict retrieval with document_id. Optionally provide conversation_id to continue a conversation. Requires a Bearer access token.")
@@ -76,4 +85,7 @@ def ask_question(
     authenticated_request = request.model_copy(
         update={"user_id": str(current_user["_id"])}
     )
-    return ask_document_question_controller(authenticated_request)
+    return ask_document_question_controller(
+        authenticated_request,
+        current_user=current_user
+    )

@@ -4,6 +4,7 @@ import time
 from fastapi import FastAPI
 
 from app.core.config import settings
+from app.services.rag_sync_service import reconcile_rag_documents
 from app.routes import (
     user_routes,
     auth_routes,
@@ -14,6 +15,7 @@ from app.routes import (
     transformer_routes,
     document_routes,
     evaluation_routes,
+    course_routes,
 )
 
 logging.basicConfig(
@@ -22,7 +24,6 @@ logging.basicConfig(
 )
 
 logger = logging.getLogger(__name__)
-
 _import_completed_at = time.perf_counter()
 
 app = FastAPI(
@@ -40,10 +41,24 @@ app.include_router(usage_routes.router)
 app.include_router(transformer_routes.router)
 app.include_router(document_routes.router)
 app.include_router(evaluation_routes.router)
+app.include_router(course_routes.router)
 
 
 @app.on_event("startup")
-async def log_application_ready():
+async def initialize_application():
+    """Reconcile persisted RAG chunks before accepting application traffic."""
+    logger.info(
+        "AI Tutor startup initialization started. Provider=%s",
+        settings.LLM_PROVIDER,
+    )
+    try:
+        reconciliation = reconcile_rag_documents()
+        logger.info("RAG startup reconciliation summary: %s", reconciliation)
+    except Exception:
+        # Fail startup rather than serve stale/orphaned RAG data silently.
+        logger.exception("AI Tutor startup reconciliation failed.")
+        raise
+
     logger.info(
         "AI Tutor startup hook completed. Provider=%s elapsed_since_module_import=%.2f ms",
         settings.LLM_PROVIDER,
@@ -51,11 +66,7 @@ async def log_application_ready():
     )
 
 
-@app.get(
-    "/",
-    tags=["Home"],
-    summary="Welcome to AI Tutor",
-)
+@app.get("/", tags=["Home"], summary="Welcome to AI Tutor")
 def home():
     return {
         "success": True,

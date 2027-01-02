@@ -26,6 +26,32 @@ def list_courses(current_user=Depends(get_current_user)):
     }
 
 
+@router.get("/{course_id}", summary="Get course details within role access")
+def get_course(
+    course_id: str,
+    current_user=Depends(get_current_user),
+):
+    try:
+        return course_service.get_course_for_user(course_id, current_user)
+    except PermissionError as error:
+        raise HTTPException(status_code=403, detail=str(error)) from error
+    except ValueError as error:
+        raise HTTPException(status_code=404, detail=str(error)) from error
+
+
+@router.get("/{course_id}/learners", summary="List course learners (admin or assigned instructor)")
+def list_course_learners(
+    course_id: str,
+    current_user=Depends(get_current_user),
+):
+    try:
+        return course_service.list_course_learners(course_id, current_user)
+    except PermissionError as error:
+        raise HTTPException(status_code=403, detail=str(error)) from error
+    except ValueError as error:
+        raise HTTPException(status_code=404, detail=str(error)) from error
+
+
 @router.put("/{course_id}", summary="Update course (admin)")
 def update_course(
     course_id: str,

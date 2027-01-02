@@ -3,6 +3,7 @@
 # ============================================================
 
 import logging
+import json
 
 from datetime import datetime, timezone
 
@@ -20,6 +21,12 @@ from app.models.message_model import create_message_document
 from app.models.usage_model import create_usage_document
 
 from app.services.llm_service import generate_response
+from app.prompts.tutor_prompts import build_course_prompt
+from app.services.prompt_quality_service import (
+    validate_structured_output,
+    evaluate_answer_checklist,
+    judge_answer,
+)
 
 
 logger = logging.getLogger(__name__)
@@ -58,15 +65,18 @@ Your responsibilities:
 
 def _build_prompt(
     previous_messages: list,
-    current_question: str
+    current_question: str,
+    prompt_mode: str = "zero_shot",
+    user_role: str = "learner",
+    reasoning_mode: bool = False,
+    course_id: str = "dsa",
 ) -> str:
     """
-    Constructs the LLM prompt using:
-        1. AI Tutor system instructions.
-        2. Previous conversation history.
-        3. Current student question.
+    Prepare conversation history and pass dynamic values to the
+    reusable CO4 prompt templates.
 
-    The same prompt structure is used for Gemini and Ollama.
+    The prompt template file owns the teaching instructions.
+    This service only prepares conversation-specific values.
     """
 
     history_lines = []
@@ -95,21 +105,16 @@ def _build_prompt(
         else "No previous conversation."
     )
 
-    return f"""
-{SYSTEM_INSTRUCTION.strip()}
-
-<conversation_history>
-{history}
-</conversation_history>
-
-<current_question>
-{current_question.strip()}
-</current_question>
-
-Answer the current question using the conversation history only
-when it is relevant. Do not repeat the conversation history.
-"""
-
+    return build_course_prompt(
+        question=current_question,
+        prompt_mode=prompt_mode,
+        conversation_history=history,
+        learning_context="",
+        difficulty="beginner",
+        user_role=user_role,
+        reasoning_mode=reasoning_mode,
+        course_id=course_id,
+    )
 
 # ============================================================
 # 5. CALCULATE TOKEN USAGE AND API COST
@@ -302,7 +307,11 @@ def process_chat(chat_data):
 
     prompt = _build_prompt(
         previous_messages=previous_messages,
-        current_question=question
+        current_question=question,
+        prompt_mode=chat_data.prompt_mode,
+        user_role=user.get("role"),
+        reasoning_mode=chat_data.reasoning_mode,
+        course_id=chat_data.course_id,
     )
 
     # --------------------------------------------------------
@@ -316,6 +325,14 @@ def process_chat(chat_data):
         conversation_id,
         settings.LLM_PROVIDER
     )
+
+    if chat_data.response_format == "json":
+        prompt += """
+
+OUTPUT CONTRACT: Return only one valid JSON object with exactly these fields:
+concept (string), explanation (string), code_example (string), complexity (string), practice_question (string).
+Do not wrap the JSON in Markdown or add text outside the object.
+"""
 
     llm_result = generate_response(
         prompt
@@ -332,6 +349,15 @@ def process_chat(chat_data):
         )
 
     answer = answer.strip()
+
+    structured_output = None
+    if chat_data.response_format == "json":
+        structured_output = validate_structured_answer(answer)
+        answer = json.dumps(structured_output, ensure_ascii=False)
+
+    evaluation = evaluate_answer_checklist(question, answer)
+    if chat_data.enable_llm_judge:
+        evaluation["llm_judge"] = judge_answer(question, answer)
 
     # --------------------------------------------------------
     # STEP 6: Calculate token usage and estimated cost
@@ -437,5 +463,7 @@ def process_chat(chat_data):
         "conversation_id": conversation_id,
         "question": question,
         "answer": answer,
-        "usage": usage
+        "usage": usage,
+        "structured_output": structured_output,
+        "evaluation": evaluation
     }

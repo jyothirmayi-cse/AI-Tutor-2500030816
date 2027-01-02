@@ -1,3 +1,5 @@
+from typing import Literal
+
 from pydantic import BaseModel, Field
 
 
@@ -18,6 +20,7 @@ class UserUpdateRequest(BaseModel):
     email: str | None = Field(default=None, pattern=r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
     username: str | None = Field(default=None, min_length=3, max_length=50)
     contact_number: str | None = None
+    role: Literal["admin", "instructor", "learner"] | None = None
 
 
 class UserStatusRequest(BaseModel):

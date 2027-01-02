@@ -138,7 +138,9 @@ def add_document_chunks(
                 "sheet_name",
                 "row_number",
                 "source_location",
-                "file_type"
+                "file_type",
+                "course_id",
+                "uploaded_by"
             ]
 
             for field in optional_fields:
@@ -190,7 +192,8 @@ def add_document_chunks(
 def search_similar_chunks(
     query_embedding: list[float],
     top_k: int = 3,
-    document_id: str = None
+    document_id: str = None,
+    allowed_document_ids: list[str] | None = None
 ):
     """
     Retrieves semantically relevant document chunks.
@@ -220,14 +223,21 @@ def search_similar_chunks(
 
         collection = get_document_collection()
 
-        # Build optional document filter.
+        # Filter in ChromaDB before ranking so inaccessible documents
+        # cannot crowd permitted course material out of the result set.
         where_filter = None
+        if allowed_document_ids is not None:
+            allowed_ids = list(set(allowed_document_ids))
+            if not allowed_ids:
+                return []
+            where_filter = {"document_id": {"$in": allowed_ids}}
 
         if document_id:
-
-            where_filter = {
-                "document_id": document_id
-            }
+            document_filter = {"document_id": document_id}
+            where_filter = (
+                {"$and": [where_filter, document_filter]}
+                if where_filter else document_filter
+            )
 
         # Retrieve relevant chunks directly.
         # ChromaDB returns available matching results without

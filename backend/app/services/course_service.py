@@ -49,13 +49,81 @@ def list_courses_for_user(user: dict):
         selected = [
             course for course in courses
             if course.get("instructor_id") == user_id
+            and course.get("is_active", True)
         ]
-    else:
+    elif role == "learner":
         selected = [
             course for course in courses
             if user_id in course.get("enrolled_learner_ids", [])
+            and course.get("is_active", True)
         ]
+    else:
+        selected = []
     return [_response(course) for course in selected]
+
+
+def get_course_for_user(course_id: str, user: dict):
+    course = course_repository.get_course(course_id)
+    if not course:
+        raise ValueError("Course not found.")
+
+    role = user.get("role")
+    user_id = str(user["_id"])
+    if role == "admin":
+        return _response(course)
+    if role == "instructor":
+        if course.get("instructor_id") != user_id:
+            raise PermissionError("You are not assigned to this course.")
+        if not course.get("is_active", True):
+            raise ValueError("Course is inactive.")
+        return _response(course)
+    if role == "learner":
+        if not course.get("is_active", True):
+            raise ValueError("Course is inactive.")
+        if user_id not in course.get("enrolled_learner_ids", []):
+            raise PermissionError("You are not enrolled in this course.")
+        return _response(course)
+    raise PermissionError("You do not have access to this course.")
+
+
+def list_course_learners(course_id: str, user: dict):
+    course = course_repository.get_course(course_id)
+    if not course:
+        raise ValueError("Course not found.")
+
+    role = user.get("role")
+    user_id = str(user["_id"])
+    if role != "admin" and not (
+        role == "instructor" and course.get("instructor_id") == user_id
+    ):
+        raise PermissionError("Only the course instructor or an admin can view the learner roster.")
+
+    active_learners = []
+    inactive_learners = []
+    for learner_id in course.get("enrolled_learner_ids", []):
+        learner = user_repository.find_user_by_id(learner_id)
+        if not learner or learner.get("role") != "learner":
+            continue
+        learner_data = {
+            "id": str(learner["_id"]),
+            "full_name": learner.get("full_name", ""),
+            "email": learner.get("email", ""),
+            "username": learner.get("username", ""),
+            "is_active": learner.get("is_active", False),
+        }
+        if learner_data["is_active"]:
+            active_learners.append(learner_data)
+        else:
+            inactive_learners.append(learner_data)
+
+    return {
+        "course_id": str(course["course_id"]),
+        "learners": active_learners,
+        "inactive_learners": inactive_learners,
+        "total_learners": len(active_learners) + len(inactive_learners),
+        "active_learner_count": len(active_learners),
+        "inactive_learner_count": len(inactive_learners),
+    }
 
 
 def update_course(course_id: str, data):

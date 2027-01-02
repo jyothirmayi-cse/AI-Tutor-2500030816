@@ -47,7 +47,9 @@ SUPPORTED_EXTENSIONS = settings.supported_extensions
 # ============================================================
 
 async def upload_documents_controller(
-    files: list[UploadFile]
+    files: list[UploadFile],
+    course_id: str,
+    uploader: dict
 ):
     """
     Validates and processes multiple uploaded documents.
@@ -119,7 +121,9 @@ async def upload_documents_controller(
 
                 result = upload_document(
                     file_content=file_content,
-                    filename=filename
+                    filename=filename,
+                    course_id=course_id,
+                    uploaded_by=str(uploader["_id"])
                 )
 
                 results.append(result)
@@ -179,7 +183,7 @@ async def upload_documents_controller(
 # 4. GET DOCUMENT DETAILS
 # ============================================================
 
-def get_document_controller(document_id: str):
+def get_document_controller(document_id: str, current_user: dict):
     """
     Retrieves one document using its document ID.
     """
@@ -187,7 +191,8 @@ def get_document_controller(document_id: str):
     try:
 
         return get_document_details(
-            document_id
+            document_id,
+            current_user=current_user
         )
 
     except ValueError as error:
@@ -209,14 +214,14 @@ def get_document_controller(document_id: str):
 # 5. GET ALL DOCUMENTS
 # ============================================================
 
-def get_documents_controller():
+def get_documents_controller(current_user: dict):
     """
     Retrieves all uploaded document metadata.
     """
 
     try:
 
-        return get_documents()
+        return get_documents(current_user=current_user)
 
     except Exception as error:
 
@@ -230,7 +235,7 @@ def get_documents_controller():
 # 6. DELETE DOCUMENT
 # ============================================================
 
-def delete_document_controller(document_id: str):
+def delete_document_controller(document_id: str, current_user: dict):
     """
     Deletes a document and its associated data.
     """
@@ -238,7 +243,8 @@ def delete_document_controller(document_id: str):
     try:
 
         return remove_document(
-            document_id
+            document_id,
+            current_user=current_user
         )
 
     except ValueError as error:
@@ -261,7 +267,8 @@ def delete_document_controller(document_id: str):
 # ============================================================
 
 def ask_document_question_controller(
-    request: RAGQuestionRequest
+    request: RAGQuestionRequest,
+    current_user: dict
 ):
     """
     Forwards the learner's question to the document RAG service.
@@ -274,7 +281,12 @@ def ask_document_question_controller(
             user_id=request.user_id,
             conversation_id=request.conversation_id,
             document_id=request.document_id,
-            top_k=request.top_k
+            top_k=request.top_k,
+            prompt_mode=request.prompt_mode,
+            response_format=request.response_format,
+            reasoning_mode=request.reasoning_mode,
+            enable_llm_judge=request.enable_llm_judge,
+            current_user=current_user
         )
 
     except ValueError as error:

@@ -1,471 +1,266 @@
-# ============================================================
-# 1. IMPORT REQUIRED LIBRARIES
-# ============================================================
+"""Provider-independent LLM generation with bounded retries and fallback."""
 
 import logging
+import random
 import time
-
-from typing import Any
+from typing import Any, Callable
 
 import requests
 
 from app.core.config import settings
-
-from app.integrations.gemini_client import (
-    client,
-    GEMINI_MODEL
-)
+from app.integrations.gemini_client import client, GEMINI_MODEL
 
 
 logger = logging.getLogger(__name__)
 
-
-# ============================================================
-# 2. LLM CONFIGURATION
-# ============================================================
-
-# Number of retry attempts for temporary Gemini API failures.
-MAX_RETRIES = settings.LLM_MAX_RETRIES
-
-# Delay between retry attempts.
-RETRY_DELAY_SECONDS = settings.LLM_RETRY_DELAY_SECONDS
-
-# Select the configured LLM provider.
-LLM_PROVIDER = settings.LLM_PROVIDER.lower()
-
-# Select the model configured for the active provider.
-LLM_MODEL = (
-    settings.LLM_MODEL.strip()
-    if settings.LLM_MODEL.strip()
-    else (
-        GEMINI_MODEL
-        if LLM_PROVIDER == "gemini"
-        else settings.OLLAMA_MODEL
-    )
-)
-
-# Ollama server configuration.
-OLLAMA_BASE_URL = settings.OLLAMA_BASE_URL.rstrip("/")
+# Process-local circuit breaker. A failed provider is temporarily skipped.
+_provider_open_until: dict[str, float] = {}
 
 
-# ============================================================
-# 3. EXTRACT API ERROR STATUS
-# ============================================================
-
-def _get_error_status(error: Exception) -> int | None:
-    """
-    Extracts an HTTP status code from a Gemini/API exception.
-    """
-
-    status_code = getattr(
-        error,
-        "status_code",
-        None
-    )
-
-    if status_code is None:
-        status_code = getattr(
-            error,
-            "code",
-            None
-        )
-
+def _error_status(error: Exception) -> int | None:
+    status = getattr(error, "status_code", None)
+    if status is None:
+        response = getattr(error, "response", None)
+        status = getattr(response, "status_code", None)
+    if status is None:
+        status = getattr(error, "code", None)
     try:
-
-        return (
-            int(status_code)
-            if status_code is not None
-            else None
-        )
-
+        return int(status) if status is not None else None
     except (TypeError, ValueError):
-
         return None
 
 
-# ============================================================
-# 4. IDENTIFY RETRYABLE ERRORS
-# ============================================================
-
-def _is_retryable_error(error: Exception) -> bool:
-    """
-    Identifies temporary network and API errors.
-
-    Invalid input and non-transient errors should not
-    trigger repeated requests.
-    """
-
+def _is_retryable(error: Exception) -> bool:
     if isinstance(
         error,
-        (TimeoutError, ConnectionError)
+        (
+            TimeoutError,
+            ConnectionError,
+            requests.exceptions.Timeout,
+            requests.exceptions.ConnectionError,
+        ),
     ):
         return True
-
-    status_code = _get_error_status(error)
-
-    return status_code in {
-        429,
-        500,
-        502,
-        503,
-        504
-    }
+    return _error_status(error) in {408, 409, 425, 429, 500, 502, 503, 504}
 
 
-# ============================================================
-# 5. EXTRACT GEMINI TOKEN USAGE
-# ============================================================
-
-def _extract_usage(response: Any) -> dict:
-    """
-    Extracts token usage information from Gemini responses.
-
-    Returns zero values when usage metadata is unavailable.
-    """
-
-    usage = getattr(
-        response,
-        "usage_metadata",
-        None
-    )
-
-    if usage is None:
-
-        return {
-            "input_tokens": 0,
-            "output_tokens": 0,
-            "thoughts_tokens": 0,
-            "tool_use_prompt_tokens": 0,
-            "total_tokens": 0,
-        }
-
+def _extract_gemini_usage(response: Any) -> dict:
+    usage = getattr(response, "usage_metadata", None)
     return {
-
-        "input_tokens": (
-            getattr(
-                usage,
-                "prompt_token_count",
-                0
-            ) or 0
-        ),
-
-        "output_tokens": (
-            getattr(
-                usage,
-                "candidates_token_count",
-                0
-            ) or 0
-        ),
-
-        "thoughts_tokens": (
-            getattr(
-                usage,
-                "thoughts_token_count",
-                0
-            ) or 0
-        ),
-
-        "tool_use_prompt_tokens": (
-            getattr(
-                usage,
-                "tool_use_prompt_token_count",
-                0
-            ) or 0
-        ),
-
-        "total_tokens": (
-            getattr(
-                usage,
-                "total_token_count",
-                0
-            ) or 0
-        ),
+        "input_tokens": getattr(usage, "prompt_token_count", 0) or 0,
+        "output_tokens": getattr(usage, "candidates_token_count", 0) or 0,
+        "thoughts_tokens": getattr(usage, "thoughts_token_count", 0) or 0,
+        "tool_use_prompt_tokens": getattr(
+            usage, "tool_use_prompt_token_count", 0
+        ) or 0,
+        "total_tokens": getattr(usage, "total_token_count", 0) or 0,
     }
 
 
-# ============================================================
-# 6. GENERATE RESPONSE USING GEMINI
-# ============================================================
+def _generate_gemini(prompt: str) -> dict:
+    model = settings.LLM_MODEL.strip() or GEMINI_MODEL
+    response = client.models.generate_content(model=model, contents=prompt)
+    answer = response.text
+    if not isinstance(answer, str) or not answer.strip():
+        raise RuntimeError("Gemini returned an empty response.")
+    return {
+        "answer": answer.strip(),
+        "model": model,
+        **_extract_gemini_usage(response),
+    }
 
-def _generate_gemini_response(
-    prompt: str
+
+def _generate_groq(prompt: str) -> dict:
+    if not settings.GROQ_API_KEY.strip():
+        raise RuntimeError("Groq is not configured: GROQ_API_KEY is missing.")
+
+    model = settings.GROQ_MODEL.strip()
+    if not model:
+        raise RuntimeError("GROQ_MODEL is not configured.")
+
+    response = requests.post(
+        f"{settings.GROQ_BASE_URL.rstrip('/')}/chat/completions",
+        headers={
+            "Authorization": f"Bearer {settings.GROQ_API_KEY}",
+            "Content-Type": "application/json",
+        },
+        json={
+            "model": model,
+            "messages": [{"role": "user", "content": prompt}],
+            "temperature": 0.2,
+        },
+        timeout=settings.GROQ_REQUEST_TIMEOUT_SECONDS,
+    )
+    response.raise_for_status()
+    payload = response.json()
+    choices = payload.get("choices") or []
+    answer = (
+        choices[0].get("message", {}).get("content", "")
+        if choices else ""
+    )
+    if not isinstance(answer, str) or not answer.strip():
+        raise RuntimeError("Groq returned an empty response.")
+
+    usage = payload.get("usage") or {}
+    return {
+        "answer": answer.strip(),
+        "model": model,
+        "input_tokens": usage.get("prompt_tokens", 0) or 0,
+        "output_tokens": usage.get("completion_tokens", 0) or 0,
+        "thoughts_tokens": 0,
+        "tool_use_prompt_tokens": 0,
+        "total_tokens": usage.get("total_tokens", 0) or 0,
+    }
+
+
+def _generate_ollama_model(prompt: str, model: str) -> dict:
+    response = requests.post(
+        f"{settings.OLLAMA_BASE_URL.rstrip('/')}/api/generate",
+        json={"model": model, "prompt": prompt, "stream": False},
+        timeout=settings.OLLAMA_REQUEST_TIMEOUT_SECONDS,
+    )
+    response.raise_for_status()
+    payload = response.json()
+    answer = payload.get("response", "")
+    if not isinstance(answer, str) or not answer.strip():
+        raise RuntimeError(f"Ollama model {model} returned an empty response.")
+
+    input_tokens = payload.get("prompt_eval_count", 0) or 0
+    output_tokens = payload.get("eval_count", 0) or 0
+    return {
+        "answer": answer.strip(),
+        "model": model,
+        "input_tokens": input_tokens,
+        "output_tokens": output_tokens,
+        "thoughts_tokens": 0,
+        "tool_use_prompt_tokens": 0,
+        "total_tokens": input_tokens + output_tokens,
+    }
+
+
+def _provider_available(provider: str) -> bool:
+    if provider == "groq" and not settings.GROQ_API_KEY.strip():
+        return False
+    if provider == "ollama":
+        return bool(settings.OLLAMA_MODEL.strip())
+    return True
+
+
+def _run_with_retries(
+    provider: str,
+    generator: Callable[[], dict],
 ) -> dict:
-    """
-    Generates an answer using the Gemini API.
+    last_error: Exception | None = None
+    attempts = settings.LLM_MAX_RETRIES
 
-    Retries temporary network and API failures.
-    """
+    for attempt in range(1, attempts + 1):
+        try:
+            result = generator()
+            _provider_open_until.pop(provider, None)
+            return result
+        except Exception as error:
+            last_error = error
+            retryable = _is_retryable(error)
+            logger.warning(
+                "LLM provider request failed. provider=%s attempt=%s/%s "
+                "retryable=%s error=%s",
+                provider, attempt, attempts, retryable, error,
+            )
+            if not retryable or attempt == attempts:
+                break
 
-    for attempt in range(
-        1,
-        MAX_RETRIES + 1
-    ):
+            delay = min(
+                settings.LLM_RETRY_DELAY_SECONDS * (2 ** (attempt - 1)),
+                8.0,
+            )
+            time.sleep(delay + random.uniform(0, min(delay * 0.25, 0.5)))
+
+    cooldown = settings.LLM_PROVIDER_COOLDOWN_SECONDS
+    if cooldown > 0:
+        _provider_open_until[provider] = time.monotonic() + cooldown
+    raise RuntimeError(
+        f"{provider} provider failed after {attempts} attempt(s): {last_error}"
+    ) from last_error
+
+
+def _provider_chain() -> list[str]:
+    configured = settings.LLM_PROVIDER.strip().lower()
+    supported = ["gemini", "groq", "ollama"]
+    if configured not in supported:
+        raise ValueError(
+            f"Unsupported LLM_PROVIDER '{configured}'. "
+            f"Choose one of: {', '.join(supported)}."
+        )
+    return [configured] + [name for name in supported if name != configured]
+
+
+def generate_response(prompt: str) -> dict:
+    """Try the selected provider, then the remaining configured fallbacks.
+
+    Default order is Gemini -> Groq -> Ollama. Gemini and Groq cloud calls
+    have bounded per-attempt timeouts. Ollama receives a longer local timeout
+    to allow model loading and generation on the learner/developer machine.
+    """
+    if not isinstance(prompt, str) or not prompt.strip():
+        raise ValueError("Prompt cannot be empty.")
+
+    started = time.perf_counter()
+    failures: list[str] = []
+
+    for provider in _provider_chain():
+        if not _provider_available(provider):
+            logger.info("Skipping unconfigured LLM provider: %s", provider)
+            continue
+
+        if _provider_open_until.get(provider, 0.0) > time.monotonic():
+            logger.warning("Skipping provider in cooldown: %s", provider)
+            failures.append(f"{provider}: circuit breaker open")
+            continue
 
         try:
-
-            logger.info(
-                "Sending request to Gemini. Model=%s Attempt=%s",
-                LLM_MODEL,
-                attempt
-            )
-
-            response = client.models.generate_content(
-                model=LLM_MODEL,
-                contents=prompt
-            )
+            if provider == "gemini":
+                generator = lambda: _generate_gemini(prompt)
+            elif provider == "groq":
+                generator = lambda: _generate_groq(prompt)
+            else:
+                generator = lambda: _generate_ollama_model(
+                    prompt, settings.OLLAMA_MODEL
+                )
 
             try:
-                answer = response.text
-
+                result = _run_with_retries(provider, generator)
             except Exception:
-
-                logger.exception(
-                    "Unable to extract text from Gemini response."
+                if provider != "ollama":
+                    raise
+                alternative = settings.OLLAMA_ALTERNATIVE_MODEL.strip()
+                if not alternative or alternative == settings.OLLAMA_MODEL:
+                    raise
+                logger.warning(
+                    "Primary Ollama model failed; trying alternative model=%s",
+                    alternative,
+                )
+                result = _run_with_retries(
+                    "ollama_alternative",
+                    lambda: _generate_ollama_model(prompt, alternative),
                 )
 
-                answer = None
-
-            if not isinstance(answer, str) or not answer.strip():
-
-                raise RuntimeError(
-                    "Gemini returned an empty response. "
-                    "The request may have been blocked or no text was generated."
-                )
-
-            usage = _extract_usage(
-                response
-            )
-
+            latency = round((time.perf_counter() - started) * 1000, 2)
+            result.update({
+                "provider": provider,
+                "generation_latency_ms": latency,
+                "fallback_used": provider != settings.LLM_PROVIDER.strip().lower(),
+            })
             logger.info(
-                "Gemini response generated successfully. "
-                "Input tokens=%s Output tokens=%s Total tokens=%s",
-                usage["input_tokens"],
-                usage["output_tokens"],
-                usage["total_tokens"]
+                "LLM response generated. provider=%s model=%s latency_ms=%s",
+                provider, result["model"], latency,
             )
-
-            return {
-                "answer": answer.strip(),
-                "model": LLM_MODEL,
-                **usage
-            }
-
-        except ValueError:
-            raise
-
-        except RuntimeError:
-            raise
+            return result
 
         except Exception as error:
-
-            retryable = _is_retryable_error(
-                error
-            )
-
-            logger.exception(
-                "Gemini API request failed. "
-                "Attempt=%s Retryable=%s",
-                attempt,
-                retryable
-            )
-
-            if not retryable or attempt == MAX_RETRIES:
-
-                raise RuntimeError(
-                    "Unable to generate a response from Gemini. "
-                    "Please try again later."
-                ) from error
-
-            delay = RETRY_DELAY_SECONDS * attempt
-
-            logger.warning(
-                "Retrying Gemini request in %s seconds.",
-                delay
-            )
-
-            time.sleep(delay)
+            failures.append(f"{provider}: {error}")
+            logger.exception("LLM provider exhausted; moving to next provider.")
 
     raise RuntimeError(
-        "Gemini response generation failed."
+        "All configured LLM providers failed or are unavailable. "
+        + " | ".join(failures)
     )
-
-
-# ============================================================
-# 7. GENERATE RESPONSE USING OLLAMA
-# ============================================================
-
-def _generate_ollama_response(
-    prompt: str
-) -> dict:
-    """
-    Generates an answer using a locally running Ollama model.
-
-    Ollama exposes a local HTTP API. The configured model
-    must already be available in the local Ollama installation.
-    """
-
-    if not LLM_MODEL:
-        raise RuntimeError(
-            "No model is configured for the Ollama provider."
-        )
-
-    endpoint = (
-        f"{OLLAMA_BASE_URL}/api/generate"
-    )
-
-    payload = {
-        "model": LLM_MODEL,
-        "prompt": prompt,
-        "stream": False
-    }
-
-    try:
-
-        logger.info(
-            "Sending request to Ollama. Model=%s",
-            LLM_MODEL
-        )
-
-        response = requests.post(
-            endpoint,
-            json=payload,
-            timeout=settings.OLLAMA_REQUEST_TIMEOUT_SECONDS
-        )
-
-        response.raise_for_status()
-
-        result = response.json()
-
-        answer = result.get(
-            "response",
-            ""
-        )
-
-        if not isinstance(answer, str) or not answer.strip():
-
-            raise RuntimeError(
-                "Ollama returned an empty response."
-            )
-
-        return {
-            "answer": answer.strip(),
-            "model": LLM_MODEL,
-
-            # Ollama usage fields are returned when available.
-            "input_tokens": result.get(
-                "prompt_eval_count",
-                0
-            ) or 0,
-
-            "output_tokens": result.get(
-                "eval_count",
-                0
-            ) or 0,
-
-            "thoughts_tokens": 0,
-
-            "tool_use_prompt_tokens": 0,
-
-            "total_tokens": (
-                (result.get("prompt_eval_count", 0) or 0)
-                +
-                (result.get("eval_count", 0) or 0)
-            )
-        }
-
-    except requests.exceptions.ConnectionError as error:
-
-        raise RuntimeError(
-            "Unable to connect to Ollama. "
-            "Ensure Ollama is running on the configured local URL."
-        ) from error
-
-    except requests.exceptions.Timeout as error:
-
-        raise RuntimeError(
-            "Ollama request timed out."
-        ) from error
-
-    except requests.exceptions.HTTPError as error:
-
-        raise RuntimeError(
-            f"Ollama API request failed: {error}"
-        ) from error
-
-    except requests.exceptions.RequestException as error:
-
-        raise RuntimeError(
-            f"Ollama communication failed: {error}"
-        ) from error
-
-
-# ============================================================
-# 8. COMMON LLM RESPONSE FUNCTION
-# ============================================================
-
-def generate_response(
-    prompt: str
-) -> dict:
-    """
-    Common LLM interface for the AI Tutor backend.
-
-    The configured provider determines which model is used.
-
-    Supported providers:
-        1. Gemini
-        2. Ollama
-
-    Existing chat service can continue using this function
-    without needing provider-specific implementation details.
-    """
-
-    if not isinstance(prompt, str) or not prompt.strip():
-
-        raise ValueError(
-            "Prompt cannot be empty."
-        )
-
-    provider = LLM_PROVIDER
-
-    logger.info(
-        "LLM request received. Provider=%s",
-        provider
-    )
-
-    start_time = time.perf_counter()
-
-    if provider == "gemini":
-
-        result = _generate_gemini_response(
-            prompt
-        )
-
-    elif provider == "ollama":
-
-        result = _generate_ollama_response(
-            prompt
-        )
-
-    else:
-
-        raise ValueError(
-            f"Unsupported LLM provider: {provider}. "
-            "Supported providers are Gemini and Ollama."
-        )
-
-    generation_latency = round(
-        (time.perf_counter() - start_time) * 1000,
-        2
-    )
-
-    result["provider"] = provider
-    result["generation_latency_ms"] = generation_latency
-
-    logger.info(
-        "LLM response generated. Provider=%s Model=%s Latency=%sms",
-        provider,
-        result["model"],
-        generation_latency
-    )
-
-    return result

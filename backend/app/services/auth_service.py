@@ -20,13 +20,13 @@ def login_user(username: str, password: str):
         "username": user.get("username", ""),
         "contact_number": user.get("contact_number", ""),
         "role": user.get("role", "learner"),
-        "is_active": user.get("is_active", False)
+        "is_active": user.get("is_active", False),
     }
 
     return {
         "access_token": create_access_token(
             user_id=public_user["id"],
-            role=public_user["role"]
+            role=public_user["role"],
         ),
-        "user": public_user
+        "user": public_user,
     }

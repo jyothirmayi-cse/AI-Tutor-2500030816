@@ -1,4 +1,4 @@
-from typing import Optional
+from typing import Optional, Any
 from pydantic import BaseModel, Field
 
 
@@ -6,6 +6,22 @@ class ChatRequest(BaseModel):
     user_id: str
     conversation_id: Optional[str] = None
     question: str = Field(..., min_length=1)
+    course_id: str = Field(default="dsa", min_length=1, max_length=100, description="Registered course configuration for this request.")
+    enable_llm_judge: bool = Field(
+        default=False,
+        description="Optionally request a second-model quality review. Instructor verification is still required."
+    )
+    reasoning_mode: bool = Field(default=False, description="Request concise visible solution steps without hidden chain-of-thought.")
+    response_format: str = Field(
+        default="text",
+        pattern="^(text|json)$",
+        description="Request a normal text answer or a validated structured JSON tutor answer."
+    )
+    prompt_mode: str = Field(
+        default="zero_shot",
+        pattern="^(zero_shot|one_shot|few_shot)$",
+        description="Use zero_shot for no examples, one_shot for one example or few_shot for multiple course examples."
+    )
 
 
 
@@ -28,3 +44,10 @@ class ChatResponse(BaseModel):
     question: str
     answer: str
     usage: UsageDetails
+    structured_output: Optional[dict[str, Any]] = None
+    evaluation: Optional[dict[str, Any]] = None
+
+class ToolExecutionRequest(BaseModel):
+    """Explicit allowlisted tool request; identity always comes from the access token."""
+    tool_name: str = Field(..., min_length=1, max_length=80)
+    arguments: dict[str, Any] = Field(default_factory=dict)

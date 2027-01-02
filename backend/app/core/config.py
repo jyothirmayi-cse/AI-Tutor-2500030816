@@ -13,9 +13,10 @@ class Settings(BaseSettings):
     APP_PORT: int = 2027
     APP_RELOAD: bool = True
 
-    # Custom signed access-token configuration.
+    # JWT authentication.
     SECRET_KEY: str = Field(..., min_length=32)
-    ACCESS_TOKEN_EXPIRE_MINUTES: int = 60
+    JWT_ALGORITHM: str = "HS256"
+    ACCESS_TOKEN_EXPIRE_MINUTES: int = Field(default=60, ge=1)
 
     # Database.
     MONGODB_URL: str = "mongodb://localhost:27017"
@@ -27,12 +28,27 @@ class Settings(BaseSettings):
     GEMINI_INPUT_PRICE_PER_MILLION: float = 0.0
     GEMINI_OUTPUT_PRICE_PER_MILLION: float = 0.0
 
-    # Common LLM provider.
+    # LLM provider selection, bounded retries and cloud request timeout.
     LLM_PROVIDER: str = "gemini"
     LLM_MODEL: str = ""
+    LLM_MAX_RETRIES: int = Field(default=2, ge=1, le=5)
+    LLM_RETRY_DELAY_SECONDS: float = Field(default=1.0, ge=0)
+    # Provider-specific timeouts keep Gemini patient and Groq fallback responsive.
+    LLM_REQUEST_TIMEOUT_SECONDS: int = Field(default=30, ge=1)
+    GEMINI_REQUEST_TIMEOUT_SECONDS: int = Field(default=30, ge=1)
+    LLM_PROVIDER_COOLDOWN_SECONDS: int = Field(default=60, ge=0)
+
+    # Groq free-tier API. Keep the key in backend/.env only.
+    GROQ_API_KEY: str = ""
+    GROQ_MODEL: str = "openai/gpt-oss-20b"
+    GROQ_REQUEST_TIMEOUT_SECONDS: int = Field(default=15, ge=1)
+    GROQ_BASE_URL: str = "https://api.groq.com/openai/v1"
+
+    # Ollama local fallback.
     OLLAMA_BASE_URL: str = "http://localhost:11434"
     OLLAMA_MODEL: str = "llama3.2:3b"
     OLLAMA_ALTERNATIVE_MODEL: str = "qwen2.5:3b"
+    OLLAMA_REQUEST_TIMEOUT_SECONDS: int = Field(default=90, ge=1)
 
     # Hugging Face and embeddings.
     HF_HOME: str = "./models/huggingface"
@@ -54,11 +70,8 @@ class Settings(BaseSettings):
     TRANSFORMER_SEQ2SEQ_NUM_BEAMS: int = Field(default=4, ge=1)
     TRANSFORMER_TRANSLATION_NUM_BEAMS: int = Field(default=4, ge=1)
 
-    # Chat history and LLM request behaviour.
+    # Chat history.
     CHAT_MAX_HISTORY_MESSAGES: int = Field(default=10, ge=0)
-    LLM_MAX_RETRIES: int = Field(default=3, ge=1)
-    LLM_RETRY_DELAY_SECONDS: float = Field(default=2.0, ge=0)
-    OLLAMA_REQUEST_TIMEOUT_SECONDS: int = Field(default=300, ge=1)
 
     # ChromaDB.
     CHROMA_DB_PATH: str = "./chroma_db"

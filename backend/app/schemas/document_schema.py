@@ -1,5 +1,5 @@
 
-from typing import Optional
+from typing import Optional, Any
 
 from pydantic import BaseModel, Field
 
@@ -54,6 +54,8 @@ class RAGQuestionRequest(BaseModel):
                     "If omitted, a new conversation will be created."
     )
 
+    course_id: str = Field(default="dsa", min_length=1, max_length=100, description="Course configuration for this RAG request.")
+
     question: str = Field(
         ...,
         min_length=1,
@@ -71,6 +73,16 @@ class RAGQuestionRequest(BaseModel):
         le=10,
         description="Number of relevant chunks to retrieve (1–10)."
     )
+
+    prompt_mode: str = Field(
+        default="zero_shot",
+        pattern="^(zero_shot|one_shot|few_shot)$",
+        description="Use zero_shot, one_shot or few_shot after retrieving course context."
+    )
+
+    reasoning_mode: bool = Field(default=False)
+    response_format: str = Field(default="text", pattern="^(text|json)$")
+    enable_llm_judge: bool = Field(default=False)
 
 
 class RetrievedSource(BaseModel):
@@ -94,3 +106,5 @@ class RAGQuestionResponse(BaseModel):
     sources: list[RetrievedSource]
     model: str
     inference_latency_ms: float
+    structured_output: Optional[dict[str, Any]] = None
+    evaluation: Optional[dict[str, Any]] = None

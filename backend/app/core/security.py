@@ -1,9 +1,6 @@
-import base64
-import hashlib
-import hmac
-import json
 import time
 
+import jwt
 from fastapi import Depends, HTTPException, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pwdlib import PasswordHash
@@ -24,68 +21,32 @@ def verify_password(plain_password: str, hashed_password: str) -> bool:
 
 
 def create_access_token(user_id: str, role: str) -> str:
-    """Create a custom signed access token (not a JWT)."""
+    now = int(time.time())
     payload = {
-        "user_id": user_id,
+        "sub": user_id,
         "role": role,
-        "expires_at": int(time.time())
-        + settings.ACCESS_TOKEN_EXPIRE_MINUTES * 60,
+        "iat": now,
+        "exp": now + settings.ACCESS_TOKEN_EXPIRE_MINUTES * 60,
     }
-    payload_bytes = json.dumps(
+    return jwt.encode(
         payload,
-        separators=(",", ":"),
-        sort_keys=True,
-    ).encode("utf-8")
-    encoded_payload = base64.urlsafe_b64encode(
-        payload_bytes
-    ).rstrip(b"=").decode("ascii")
-
-    signature = hmac.new(
-        settings.SECRET_KEY.encode("utf-8"),
-        encoded_payload.encode("ascii"),
-        hashlib.sha256,
-    ).digest()
-    encoded_signature = base64.urlsafe_b64encode(
-        signature
-    ).rstrip(b"=").decode("ascii")
-
-    return f"{encoded_payload}.{encoded_signature}"
+        settings.SECRET_KEY,
+        algorithm=settings.JWT_ALGORITHM,
+    )
 
 
 def _decode_access_token(token: str) -> dict:
-    """Verify a custom signed access token and its expiry."""
     try:
-        encoded_payload, encoded_signature = token.split(".")
-        expected_signature = hmac.new(
-            settings.SECRET_KEY.encode("utf-8"),
-            encoded_payload.encode("ascii"),
-            hashlib.sha256,
-        ).digest()
-        actual_signature = base64.urlsafe_b64decode(
-            encoded_signature
-            + "=" * (-len(encoded_signature) % 4)
+        payload = jwt.decode(
+            token,
+            settings.SECRET_KEY,
+            algorithms=[settings.JWT_ALGORITHM],
+            options={"require": ["sub", "iat", "exp"]},
         )
-
-        if not hmac.compare_digest(expected_signature, actual_signature):
-            raise ValueError("Invalid token signature")
-
-        payload_bytes = base64.urlsafe_b64decode(
-            encoded_payload + "=" * (-len(encoded_payload) % 4)
-        )
-        payload = json.loads(payload_bytes.decode("utf-8"))
-
-        if not isinstance(payload, dict):
-            raise ValueError("Invalid token payload")
-
-        expires_at = payload.get("expires_at")
-        if not isinstance(expires_at, int) or expires_at <= int(time.time()):
-            raise ValueError("Token has expired")
-
-        if not payload.get("user_id"):
-            raise ValueError("Token user is missing")
-
+        if not isinstance(payload.get("sub"), str) or not payload["sub"]:
+            raise ValueError("Token subject is missing")
         return payload
-    except (ValueError, TypeError, KeyError, UnicodeDecodeError, json.JSONDecodeError) as error:
+    except jwt.InvalidTokenError as error:
         raise ValueError("Invalid or expired access token") from error
 
 
@@ -96,20 +57,21 @@ def get_current_user(
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Authentication is required.",
-            headers={"WWW-Authenticate": "Bearer"}
+            headers={"WWW-Authenticate": "Bearer"},
         )
 
     try:
         payload = _decode_access_token(credentials.credentials)
-        user = user_repository.find_user_by_id(payload.get("user_id", ""))
+        user = user_repository.find_user_by_id(payload["sub"])
         if not user or not user.get("is_active", False):
             raise ValueError("User account is unavailable.")
+        # Always use the current database role, not the possibly stale token claim.
         return user
     except ValueError as error:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail=str(error),
-            headers={"WWW-Authenticate": "Bearer"}
+            headers={"WWW-Authenticate": "Bearer"},
         ) from error
 
 
@@ -117,6 +79,6 @@ def get_current_admin(current_user=Depends(get_current_user)):
     if current_user.get("role") != "admin":
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
-            detail="Administrator access is required."
+            detail="Administrator access is required.",
         )
     return current_user
