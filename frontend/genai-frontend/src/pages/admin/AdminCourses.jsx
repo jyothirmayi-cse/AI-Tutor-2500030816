@@ -47,20 +47,16 @@ function AdminCourses() {
     setNotice('')
     setError('')
     try {
-      const created = await apiRequest('/courses/', { method: 'POST', body: JSON.stringify(course) })
-      setNotice(`Course “${created.title}” created successfully.`)
+      const created = await apiRequest('/courses/', {
+        method: 'POST',
+        body: JSON.stringify({ title: course.title, description: course.description })
+      })
+      await apiRequest(`/courses/${created.course_id}/instructors`, {
+        method: 'POST',
+        body: JSON.stringify({ instructor_ids: [course.instructor_id] })
+      })
+      setNotice(`Course “${created.title}” created and assigned successfully.`)
       setCourse({ title: '', description: '', instructor_id: course.instructor_id })
-      await load()
-    } catch (err) { setError(err.message) }
-    finally { setBusy('') }
-  }
-
-  async function setCourseActive(item) {
-    setBusy('Updating course status…')
-    setError('')
-    try {
-      await apiRequest(`/courses/${item.course_id}`, { method: 'PUT', body: JSON.stringify({ is_active: !item.is_active }) })
-      setNotice(`Course ${item.title} updated.`)
       await load()
     } catch (err) { setError(err.message) }
     finally { setBusy('') }
@@ -96,7 +92,7 @@ function AdminCourses() {
       </form>}
     </section>
     <section className="learner-table-card course-admin-card"><div className="learner-table-toolbar"><div><h2>Courses <span>{courses.length}</span></h2><p>Course assignment and availability.</p></div><button className="secondary-button" type="button" onClick={load} disabled={!!busy}>Refresh</button></div>
-      {courses.length ? <div className="learner-table-scroll"><table className="learner-table"><thead><tr><th>Course</th><th>Instructor</th><th>Learners</th><th>Status</th><th>Action</th></tr></thead><tbody>{courses.map(item=><tr key={item.course_id}><td><strong>{item.title}</strong></td><td>{instructors.find(x=>x.id===item.instructor_id)?.full_name || 'Instructor record unavailable'}</td><td>{item.enrolled_learner_ids?.length || 0}</td><td>{item.is_active ? 'Active' : 'Inactive'}</td><td><button className="secondary-button" type="button" disabled={!!busy} onClick={()=>setCourseActive(item)}>{item.is_active ? 'Deactivate' : 'Activate'}</button></td></tr>)}</tbody></table></div> : <p className="crud-preview-note">No courses created yet.</p>}
+      {courses.length ? <div className="learner-table-scroll"><table className="learner-table"><thead><tr><th>Course</th><th>Instructor</th><th>Learners</th><th>Status</th></tr></thead><tbody>{courses.map(item=><tr key={item.course_id}><td><strong>{item.title}</strong></td><td>{instructors.find(x=>x.id===item.instructor_id)?.full_name || 'Instructor record unavailable'}</td><td>{item.enrolled_learner_ids?.length || 0}</td><td>{item.is_active ? 'Active' : 'Inactive'}</td></tr>)}</tbody></table></div> : <p className="crud-preview-note">No courses created yet.</p>}
     </section>
   </main>
 }
