@@ -9,7 +9,6 @@ const adminLinks = [
   { label: 'Courses', path: '/admin/courses', page: 'courses', icon: 'book-open' },
   { label: 'Materials', path: '/admin/materials', page: 'materials', icon: 'sparkles' },
   { label: 'Quizzes', path: '/admin/quizzes', page: 'quizzes', icon: 'book-open' },
-  { label: 'GenAI', path: '/admin/topics', page: 'topics', icon: 'sparkles' },
   { label: 'Progress', path: '/admin/progress', page: 'progress', icon: 'chart' },
   { label: 'Profile', path: '/admin/profile', page: 'profile', icon: 'user' },
 ]

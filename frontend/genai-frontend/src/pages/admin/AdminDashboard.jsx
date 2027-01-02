@@ -41,17 +41,10 @@ const adminSections = [
   {
     icon: 'chart',
     title: 'Learning progress',
-    description: 'Progress reporting will be available when connected.',
+    description: 'Review live learner, course, token and estimated cost metrics.',
     path: '/admin/progress',
     action: 'View progress',
   },
-]
-
-const genAITopics = [
-  'Large language models',
-  'Prompt design',
-  'Retrieval-augmented generation',
-  'AI agents',
 ]
 
 function AdminHome() {
@@ -76,7 +69,7 @@ function AdminHome() {
       </section>
 
       <div className="admin-connection-note" role="status">
-        Learner accounts and course materials are connected to the backend. Course and reporting controls depend on the available API endpoints.
+        Learner accounts, courses, materials, quizzes and usage reporting are connected to the backend.
       </div>
 
       <section className="admin-section-grid">
@@ -96,27 +89,6 @@ function AdminHome() {
   )
 }
 
-function AdminTopics() {
-  return (
-    <main className="workspace-page">
-      <section className="simple-workspace-heading">
-        <p className="workspace-kicker">CURRICULUM</p>
-        <h1>GenAI topics</h1>
-        <p>Topic editing will be connected when the content API is added.</p>
-      </section>
-      <section className="admin-topic-list">
-        {genAITopics.map((topic, index) => (
-          <article className="admin-topic-row" key={topic}>
-            <span className="admin-section-number">{String(index + 1).padStart(2, '0')}</span>
-            <h2>{topic}</h2>
-            <span className="admin-not-connected">Preview</span>
-          </article>
-        ))}
-      </section>
-    </main>
-  )
-}
-
 function AdminDashboard({ page = 'home' }) {
   useEffect(() => { requireRole('admin') }, [])
   const content = {
@@ -124,7 +96,6 @@ function AdminDashboard({ page = 'home' }) {
     learners: <LearnerManagement />,
     courses: <AdminCourses />,
     materials: <MaterialsManagement />,
-    topics: <AdminTopics />,
     quizzes: <AdminQuizBank />,
     progress: <AdminProgress />,
     profile: <AdminProfile />,
