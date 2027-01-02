@@ -1,12 +1,9 @@
-import { Link, useNavigate } from 'react-router-dom'
 import AuthLayout from './AuthLayout.jsx'
 
 function RegistrationPage() {
-  const navigate = useNavigate()
-
   function handleSubmit(event) {
     event.preventDefault()
-    navigate('/login?registered=1')
+    window.location.assign('/login?registered=1')
   }
 
   return (
@@ -18,8 +15,8 @@ function RegistrationPage() {
       </div>
 
       <div className="mode-switch" aria-label="Account action">
-        <Link className="mode-option" to="/login">Sign in</Link>
-        <Link className="mode-option selected" to="/register" aria-current="page">Create account</Link>
+        <a className="mode-option" href="/login">Sign in</a>
+        <a className="mode-option selected" href="/register" aria-current="page">Create account</a>
       </div>
 
       <form className="auth-form" onSubmit={handleSubmit}>

@@ -1,8 +1,6 @@
-import { Link } from 'react-router-dom'
-
 function Brand() {
   return (
-    <Link className="brand" to="/" aria-label="AI Tutor home">
+    <a className="brand" href="/" aria-label="AI Tutor home">
       <span className="brand-icon" aria-hidden="true">
         <svg viewBox="0 0 32 32" fill="none">
           <path
@@ -18,7 +16,7 @@ function Brand() {
         </svg>
       </span>
       <span>AI Tutor</span>
-    </Link>
+    </a>
   )
 }
 
