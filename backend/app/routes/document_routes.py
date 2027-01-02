@@ -17,7 +17,7 @@ from app.controllers.document_controller import (
 router = APIRouter(prefix="/documents")
 
 
-@router.post("/upload", summary="Upload and process documents", description="Upload supported PDF, DOCX, TXT, CSV or XLSX files. The backend extracts text, creates chunks, generates embeddings and stores them for RAG. Admin access is required.",
+@router.post("/upload", summary="Upload and process documents", description="Upload supported PDF, DOCX, TXT, CSV or XLSX files. The backend extracts text, creates chunks, generates embeddings and stores them for course-scoped RAG. Admins and instructors assigned to the course can upload.",
     tags=["Instructor - Documents and RAG"])
 async def upload_documents(
     files: List[UploadFile] = File(...),
@@ -83,7 +83,7 @@ def delete_document(document_id: str, current_user=Depends(get_current_user)):
     return delete_document_controller(document_id, current_user=current_user)
 
 
-@router.post("/ask", summary="Ask a question using Document RAG", description="Ask a question using all completed documents or restrict retrieval with document_id. Optionally provide conversation_id to continue a conversation. Requires a Bearer access token.",
+@router.post("/ask", summary="Ask a question using Document RAG", description="Ask using completed materials in the selected course. Admins can query all materials; instructors can query assigned courses; learners can query enrolled courses only. Optionally provide document_id and conversation_id. Requires a Bearer access token.",
     tags=["Learner - Documents and RAG"])
 def ask_question(
     request: RAGQuestionRequest,

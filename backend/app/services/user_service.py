@@ -40,7 +40,7 @@ def register_user(user_data):
         username=username,
         password_hash=hash_password(user_data.password),
         contact_number=user_data.contact_number,
-        role=user_data.role
+        role="learner"
     )
     user_id = user_repository.create_user(user_document)
     user_document["_id"] = user_id

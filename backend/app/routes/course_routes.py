@@ -69,15 +69,18 @@ def update_course(
         raise HTTPException(status_code=400, detail=str(error)) from error
 
 
-@router.post("/{course_id}/learners/{learner_id}", summary="Enroll learner (admin)",
-    tags=["Admin - Course Management"])
+@router.post("/{course_id}/learners/{learner_id}", summary="Enroll learner (admin or assigned instructor)",
+    description="Enrolls an active learner in an active course. Admins can enrol in any course; instructors can enrol only in courses assigned to them.",
+    tags=["Instructor - Course Management"])
 def enroll_learner(
     course_id: str,
     learner_id: str,
-    _admin=Depends(get_current_admin),
+    current_user=Depends(get_current_user),
 ):
     try:
-        return course_service.enroll_learner(course_id, learner_id)
+        return course_service.enroll_learner(course_id, learner_id, current_user)
+    except PermissionError as error:
+        raise HTTPException(status_code=403, detail=str(error)) from error
     except ValueError as error:
         raise HTTPException(status_code=400, detail=str(error)) from error
 

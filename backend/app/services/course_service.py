@@ -144,7 +144,15 @@ def update_course(course_id: str, data):
     return _response(course)
 
 
-def enroll_learner(course_id: str, learner_id: str):
+def enroll_learner(course_id: str, learner_id: str, current_user: dict | None = None):
+    course = course_repository.get_course(course_id)
+    if not course or not course.get("is_active", True):
+        raise ValueError("Active course not found.")
+    if current_user is not None:
+        role = current_user.get("role")
+        user_id = str(current_user["_id"])
+        if role != "admin" and not (role == "instructor" and course.get("instructor_id") == user_id):
+            raise PermissionError("Only the administrator or instructor assigned to this course can enrol learners.")
     learner = user_repository.find_user_by_id(learner_id)
     if not learner or not learner.get("is_active", False):
         raise ValueError("Active learner not found.")

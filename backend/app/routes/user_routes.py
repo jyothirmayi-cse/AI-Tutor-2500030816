@@ -17,10 +17,10 @@ router = APIRouter(prefix="/users")
     "/register",
     response_model=UserResponse,
     status_code=status.HTTP_201_CREATED,
-    summary="Register a user", description="Register a learner, instructor or admin.",
+    summary="Register a learner", description="Public self-registration creates learner accounts only. Instructor and administrator accounts are created by an administrator.",
         tags=["Public - Registration"])
 def register_user(user_data: UserRegisterRequest):
-    """Public registration for learner, instructor and admin roles."""
+    """Public registration creates learner accounts only."""
     try:
         return user_service.register_user(user_data)
     except ValueError as error:
@@ -32,7 +32,7 @@ def register_user(user_data: UserRegisterRequest):
     response_model=UserResponse,
     status_code=status.HTTP_201_CREATED,
     summary="Create instructor account (admin)",
-    description="Creates an active instructor account. Admin access is required. Public registration also accepts instructor and admin roles.",
+    description="Creates an active instructor account. Admin access is required. ",
         tags=["Admin - User Management"])
 def create_instructor(
     user_data: InstructorCreateRequest,
