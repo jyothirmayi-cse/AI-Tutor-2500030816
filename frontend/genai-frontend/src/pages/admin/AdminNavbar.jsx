@@ -1,3 +1,4 @@
+import { Link } from 'react-router-dom'
 import Brand from '../../components/Brand.jsx'
 import UiIcon from '../../components/UiIcon.jsx'
 import '../../components/RoleNavbar.css'
@@ -17,22 +18,22 @@ function AdminNavbar({ activePage }) {
         <Brand />
         <div className="role-nav-links">
           {adminLinks.map((link) => (
-            <a
+            <Link
               aria-current={activePage === link.page ? 'page' : undefined}
               className={activePage === link.page ? 'active' : ''}
-              href={link.path}
+              to={link.path}
               key={link.page}
             >
               <UiIcon name={link.icon} />
               <span>{link.label}</span>
-            </a>
+            </Link>
           ))}
         </div>
         <div className="role-nav-actions">
           <span className="role-identity"><span className="identity-dot"><UiIcon name="user" size={15} /></span> Admin</span>
-          <a className="role-signout" href="/" aria-label="Sign out">
+          <Link className="role-signout" to="/" aria-label="Sign out">
             <UiIcon name="logout" size={16} /><span>Sign out</span>
-          </a>
+          </Link>
         </div>
       </nav>
     </header>

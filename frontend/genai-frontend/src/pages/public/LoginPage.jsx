@@ -1,15 +1,18 @@
 import { useState } from 'react'
+import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import AuthLayout from './AuthLayout.jsx'
 
 function LoginPage({ initialRole = 'learner', showRoleSwitch = true }) {
   const [role, setRole] = useState(initialRole)
   const [notice, setNotice] = useState('')
+  const navigate = useNavigate()
+  const [searchParams] = useSearchParams()
   const isAdmin = role === 'admin'
-  const registrationComplete = new URLSearchParams(window.location.search).has('registered')
+  const registrationComplete = searchParams.has('registered')
 
   function handleSubmit(event) {
     event.preventDefault()
-    window.location.assign(isAdmin ? '/admin' : '/learner')
+    navigate(isAdmin ? '/admin' : '/learner')
   }
 
   return (
@@ -52,8 +55,8 @@ function LoginPage({ initialRole = 'learner', showRoleSwitch = true }) {
       </div>
 
       <div className="mode-switch" aria-label="Account action">
-        <a className="mode-option selected" href="/login" aria-current="page">Sign in</a>
-        {!isAdmin && <a className="mode-option" href="/register">Create account</a>}
+        <Link className="mode-option selected" to="/login" aria-current="page">Sign in</Link>
+        {!isAdmin && <Link className="mode-option" to="/register">Create account</Link>}
       </div>
 
       {registrationComplete && !isAdmin && (

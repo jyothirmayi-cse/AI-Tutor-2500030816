@@ -1,3 +1,4 @@
+import { Link } from 'react-router-dom'
 import Brand from '../../components/Brand.jsx'
 import './PublicNavbar.css'
 
@@ -7,13 +8,13 @@ function PublicNavbar() {
       <nav className="public-navbar" aria-label="Public navigation">
         <Brand />
         <div className="public-nav-links">
-          <a href="/#topics">GenAI topics</a>
-          <a href="/#about">About</a>
+          <Link to="/#topics">GenAI topics</Link>
+          <Link to="/#about">About</Link>
         </div>
         <div className="public-nav-actions">
-          <a className="public-admin-link" href="/admin/login">Admin</a>
-          <a className="public-login-link" href="/login">Sign in</a>
-          <a className="public-cta" href="/register">Create account <span aria-hidden="true">→</span></a>
+          <Link className="public-admin-link" to="/admin/login">Admin</Link>
+          <Link className="public-login-link" to="/login">Sign in</Link>
+          <Link className="public-cta" to="/register">Create account <span aria-hidden="true">→</span></Link>
         </div>
       </nav>
     </header>
