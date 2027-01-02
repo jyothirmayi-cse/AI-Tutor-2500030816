@@ -378,7 +378,7 @@ def get_collection_info():
 # 8. RETRIEVE STORED DOCUMENT CHUNKS
 # ============================================================
 
-DEFAULT_BATCH_SIZE = 500
+DEFAULT_BATCH_SIZE = settings.RAG_BATCH_SIZE
 
 
 def get_document_chunks(

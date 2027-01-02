@@ -10,7 +10,7 @@ router = APIRouter(prefix="/auth", tags=["Authentication"])
     "/login",
     response_model=UserLoginResponse,
     summary="User login",
-    description="Validates credentials and returns a bearer access token and public user profile."
+    description="Submit a username and password. On success, copy the access token and use it as a Bearer token for protected endpoints."
 )
 def login_user(login_data: UserLoginRequest):
     return login_user_controller(login_data)

@@ -16,7 +16,7 @@ router = APIRouter(prefix="/users", tags=["Users"])
     "/register",
     response_model=UserResponse,
     status_code=status.HTTP_201_CREATED,
-    summary="Register a learner"
+    summary="Register a learner", description="Create a learner account by providing the required registration details. Public registration always assigns the learner role."
 )
 def register_user(user_data: UserRegisterRequest):
     try:
@@ -25,17 +25,17 @@ def register_user(user_data: UserRegisterRequest):
         raise HTTPException(status_code=409, detail=str(error)) from error
 
 
-@router.get("/me", response_model=UserResponse, summary="Get current user")
+@router.get("/me", response_model=UserResponse, summary="Get current user", description="Returns the profile associated with the supplied Bearer access token.")
 def get_my_profile(current_user=Depends(get_current_user)):
     return user_service.get_user(str(current_user["_id"]))
 
 
-@router.get("/", response_model=list[UserResponse], summary="List users (admin)")
+@router.get("/", response_model=list[UserResponse], summary="List users (admin)", description="Returns the registered users. Admin access is required.")
 def list_users(_admin=Depends(get_current_admin)):
     return user_service.list_users()
 
 
-@router.get("/{user_id}", response_model=UserResponse, summary="Get user (admin)")
+@router.get("/{user_id}", response_model=UserResponse, summary="Get user (admin)", description="Provide the MongoDB user ID to retrieve that user's profile. Admin access is required.")
 def get_user(user_id: str, _admin=Depends(get_current_admin)):
     try:
         return user_service.get_user(user_id)
@@ -43,7 +43,7 @@ def get_user(user_id: str, _admin=Depends(get_current_admin)):
         raise HTTPException(status_code=404, detail=str(error)) from error
 
 
-@router.put("/{user_id}", response_model=UserResponse, summary="Update user (admin)")
+@router.put("/{user_id}", response_model=UserResponse, summary="Update user (admin)", description="Provide the user ID and only the profile fields to change. Admin access is required.")
 def update_user(
     user_id: str,
     update_data: UserUpdateRequest,
@@ -55,7 +55,7 @@ def update_user(
         raise HTTPException(status_code=400, detail=str(error)) from error
 
 
-@router.patch("/{user_id}/status", response_model=UserResponse, summary="Activate/deactivate user")
+@router.patch("/{user_id}/status", response_model=UserResponse, summary="Activate/deactivate user", description="Set is_active to true or false for the specified user. Admin access is required.")
 def update_user_status(
     user_id: str,
     request: UserStatusRequest,
@@ -67,7 +67,7 @@ def update_user_status(
         raise HTTPException(status_code=404, detail=str(error)) from error
 
 
-@router.delete("/{user_id}", summary="Delete user (admin)")
+@router.delete("/{user_id}", summary="Delete user (admin)", description="Permanently deletes the user identified by user_id. Admin access is required.")
 def delete_user(user_id: str, _admin=Depends(get_current_admin)):
     try:
         return user_service.remove_user(user_id)

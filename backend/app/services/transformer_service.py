@@ -40,8 +40,8 @@ FLAN_T5_MODEL_NAME = settings.FLAN_T5_MODEL_NAME
 MT5_MODEL_NAME = settings.MT5_MODEL_NAME
 
 # Common input and generation limits.
-MAX_INPUT_LENGTH = 512
-MAX_GENERATION_TOKENS = 100
+MAX_INPUT_LENGTH = settings.TRANSFORMER_MAX_INPUT_LENGTH
+MAX_GENERATION_TOKENS = settings.TRANSFORMER_MAX_GENERATION_TOKENS
 
 # Store downloaded Hugging Face models in the configured directory.
 MODEL_CACHE_DIR = str(settings.huggingface_cache_path)
@@ -393,7 +393,7 @@ def seq2seq_generate(
         output_ids = model.generate(
             **inputs,
             max_new_tokens=max_new_tokens,
-            num_beams=4,
+            num_beams=settings.TRANSFORMER_SEQ2SEQ_NUM_BEAMS,
             early_stopping=True,
         )
 
@@ -487,7 +487,7 @@ def translate_text(
         output_ids = model.generate(
             **inputs,
             max_new_tokens=max_new_tokens,
-            num_beams=4,
+            num_beams=settings.TRANSFORMER_TRANSLATION_NUM_BEAMS,
             early_stopping=True,
         )
 
@@ -508,7 +508,7 @@ def translate_text(
         "input_token_count": inputs["input_ids"].shape[1],
         "generated_token_count": output_ids.shape[1],
         "generation_method": "beam_search",
-        "num_beams": 4,
+        "num_beams": settings.TRANSFORMER_TRANSLATION_NUM_BEAMS,
         "inference_latency_ms": get_latency(start_time),
     }
 

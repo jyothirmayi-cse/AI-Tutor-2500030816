@@ -1,6 +1,9 @@
 
-from pydantic import BaseModel, Field
 from typing import Optional
+
+from pydantic import BaseModel, Field
+
+from app.core.config import settings
 
 
 class UploadedFileResult(BaseModel):
@@ -63,7 +66,7 @@ class RAGQuestionRequest(BaseModel):
     )
 
     top_k: int = Field(
-        default=3,
+        default=settings.RAG_DEFAULT_TOP_K,
         ge=1,
         le=10,
         description="Number of relevant chunks to retrieve (1–10)."

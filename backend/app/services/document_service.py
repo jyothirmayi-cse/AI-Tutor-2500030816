@@ -9,6 +9,7 @@ import re
 import time
 import logging
 import math
+import threading
 
 from datetime import datetime, timezone
 from pathlib import Path
@@ -82,6 +83,19 @@ from app.schemas.document_schema import (
 
 logger = logging.getLogger(__name__)
 
+# Process-local BM25 corpus cache. The cache is refreshed whenever the
+# completed-document metadata signature changes (upload, status update,
+# or deletion). Each worker maintains its own cache and checks MongoDB
+# metadata on every retrieval, avoiding cross-worker stale indexes.
+_BM25_CACHE_LOCK = threading.RLock()
+_BM25_CORPUS_CACHE = {
+    "signature": None,
+    "chunks": [],
+    "tokens": [],
+    "document_frequencies": {},
+    "average_document_length": 0.0,
+}
+
 
 # ============================================================
 # 2. CENTRAL DOCUMENT CONFIGURATION
@@ -140,8 +154,28 @@ def extract_pdf_units(file_content: bytes):
 
                 page_text = page.get_text("text").strip()
 
-                if page_text:
+                # Scanned pages often contain no text layer. PyMuPDF's
+                # OCR integration requires the Tesseract engine installed
+                # on the host operating system.
+                if not page_text:
+                    try:
+                        text_page = page.get_textpage_ocr(
+                            language="eng",
+                            dpi=300,
+                            full=True
+                        )
+                        page_text = page.get_text(
+                            "text",
+                            textpage=text_page
+                        ).strip()
+                    except Exception as ocr_error:
+                        logger.warning(
+                            "OCR unavailable for PDF page %s: %s",
+                            page_index + 1,
+                            ocr_error
+                        )
 
+                if page_text:
                     units.append({
                         "text": page_text,
                         "page_number": page_index + 1
@@ -194,6 +228,42 @@ def extract_docx_units(file_content: bytes):
                     "text": text,
                     "source_location": f"Paragraph {index}"
                 })
+
+        # Extract section headers and footers so important document
+        # context is not silently omitted from the RAG corpus.
+        for section_index, section in enumerate(document.sections, start=1):
+            for header_type, header in (
+                ("Header", section.header),
+                ("Footer", section.footer)
+            ):
+                for paragraph_index, paragraph in enumerate(
+                    header.paragraphs, start=1
+                ):
+                    text = paragraph.text.strip()
+                    if text:
+                        units.append({
+                            "text": text,
+                            "source_location": (
+                                f"Section {section_index} {header_type}, "
+                                f"Paragraph {paragraph_index}"
+                            )
+                        })
+
+                for table_index, table in enumerate(header.tables, start=1):
+                    for row_index, row in enumerate(table.rows, start=1):
+                        row_text = " | ".join(
+                            cell.text.strip()
+                            for cell in row.cells
+                            if cell.text.strip()
+                        )
+                        if row_text:
+                            units.append({
+                                "text": row_text,
+                                "source_location": (
+                                    f"Section {section_index} {header_type}, "
+                                    f"Table {table_index}, Row {row_index}"
+                                )
+                            })
 
         for table_index, table in enumerate(
             document.tables,
@@ -371,7 +441,14 @@ def extract_xlsx_units(file_content: bytes):
 
     try:
 
-        workbook = load_workbook(
+        # Load formula expressions and cached results separately. OpenPyXL
+        # does not calculate formulas; cached results may be absent or stale.
+        formula_workbook = load_workbook(
+            io.BytesIO(file_content),
+            read_only=True,
+            data_only=False
+        )
+        value_workbook = load_workbook(
             io.BytesIO(file_content),
             read_only=True,
             data_only=True
@@ -380,63 +457,69 @@ def extract_xlsx_units(file_content: bytes):
         units = []
 
         try:
+            for formula_sheet, value_sheet in zip(
+                formula_workbook.worksheets,
+                value_workbook.worksheets
+            ):
+                formula_rows = formula_sheet.iter_rows(values_only=True)
+                value_rows = value_sheet.iter_rows(values_only=True)
 
-            for worksheet in workbook.worksheets:
+                formula_headers = next(formula_rows, None)
+                value_headers = next(value_rows, None)
 
-                rows = worksheet.iter_rows(
-                    values_only=True
-                )
-
-                headers = next(rows, None)
-
-                if not headers:
+                if not formula_headers:
                     continue
 
                 headers = [
-                    str(value).strip()
-                    if value is not None
+                    str(value).strip() if value is not None
                     else f"Column_{index + 1}"
-
-                    for index, value in enumerate(headers)
+                    for index, value in enumerate(formula_headers)
                 ]
 
-                for row_number, row in enumerate(
-                    rows,
+                for row_number, (formula_row, value_row) in enumerate(
+                    zip(formula_rows, value_rows),
                     start=2
                 ):
-
                     values = []
 
-                    for index, value in enumerate(row):
+                    for index, formula_value in enumerate(formula_row):
+                        cached_value = (
+                            value_row[index] if index < len(value_row) else None
+                        )
+                        header = (
+                            headers[index] if index < len(headers)
+                            else f"Column_{index + 1}"
+                        )
 
-                        if value is not None:
+                        if isinstance(formula_value, str) and formula_value.startswith("="):
+                            if cached_value is not None:
+                                display_value = (
+                                    f"{cached_value} (formula: {formula_value})"
+                                )
+                            else:
+                                display_value = (
+                                    f"Formula: {formula_value} "
+                                    "(cached result unavailable)"
+                                )
+                        else:
+                            display_value = formula_value
 
-                            header = (
-                                headers[index]
-                                if index < len(headers)
-                                else f"Column_{index + 1}"
-                            )
-
-                            values.append(
-                                f"{header}: {value}"
-                            )
+                        if display_value is not None:
+                            values.append(f"{header}: {display_value}")
 
                     row_text = " | ".join(values).strip()
-
                     if row_text:
-
                         units.append({
                             "text": row_text,
-                            "sheet_name": worksheet.title,
+                            "sheet_name": formula_sheet.title,
                             "row_number": row_number,
                             "source_location": (
-                                f"Sheet {worksheet.title}, Row {row_number}"
+                                f"Sheet {formula_sheet.title}, Row {row_number}"
                             )
                         })
-
         finally:
-
-            workbook.close()
+            formula_workbook.close()
+            value_workbook.close()
 
         if not units:
             raise ValueError(
@@ -493,57 +576,131 @@ def extract_document_units(
 # 9. DOCUMENT TEXT CHUNKING
 # ============================================================
 
-def create_text_chunks(units):
+def create_text_chunks(units, file_type: str):
     """
-    Divides extracted document content into smaller chunks.
-    Source metadata is preserved for citations.
+    Creates context-preserving chunks using a strategy selected
+    for the uploaded file type.
+
+    PDF: keeps page boundaries and splits long pages.
+    DOCX/TXT: combines adjacent paragraphs or lines before splitting.
+    CSV/XLSX: groups complete rows so table headers and row context
+    stay together. A single oversized row is split safely.
     """
 
-    if CHUNK_SIZE <= 0:
-        raise ValueError(
-            "Chunk size must be greater than zero."
-        )
+    strategies = {
+        "pdf": {"chunk_size": 1200, "overlap": 150, "group_units": False},
+        "docx": {"chunk_size": 1200, "overlap": 100, "group_units": True},
+        "txt": {"chunk_size": 1200, "overlap": 100, "group_units": True},
+        "csv": {"chunk_size": 2000, "overlap": 0, "group_units": True},
+        "xlsx": {"chunk_size": 2000, "overlap": 0, "group_units": True},
+    }
 
-    if CHUNK_OVERLAP < 0 or CHUNK_OVERLAP >= CHUNK_SIZE:
+    strategy = strategies.get(file_type.lower())
 
-        raise ValueError(
-            "Chunk overlap must be non-negative "
-            "and smaller than chunk size."
-        )
+    if not strategy:
+        raise ValueError(f"Unsupported chunking file type: {file_type}")
+
+    chunk_size = strategy["chunk_size"]
+    overlap = strategy["overlap"]
+    step = chunk_size - overlap
 
     chunks = []
+    grouped_units = []
 
-    step = CHUNK_SIZE - CHUNK_OVERLAP
+    if strategy["group_units"]:
+        current_text = []
+        current_metadata = []
+        current_length = 0
 
-    for unit in units:
+        for unit in units:
+            unit_text = unit.get("text", "").strip()
+            if not unit_text:
+                continue
 
-        text = unit["text"].strip()
+            separator = "\n"
+            added_length = len(unit_text) + (len(separator) if current_text else 0)
+
+            if current_text and current_length + added_length > chunk_size:
+                grouped_units.append({
+                    "text": "\n".join(current_text),
+                    "metadata": current_metadata
+                })
+                current_text = []
+                current_metadata = []
+                current_length = 0
+
+            current_text.append(unit_text)
+            current_metadata.append({
+                key: value for key, value in unit.items() if key != "text"
+            })
+            current_length += len(unit_text) + (1 if len(current_text) > 1 else 0)
+
+        if current_text:
+            grouped_units.append({
+                "text": "\n".join(current_text),
+                "metadata": current_metadata
+            })
+
+    else:
+        grouped_units = [
+            {
+                "text": unit.get("text", "").strip(),
+                "metadata": [
+                    {key: value for key, value in unit.items() if key != "text"}
+                ]
+            }
+            for unit in units
+            if unit.get("text", "").strip()
+        ]
+
+    for group in grouped_units:
+        text = group["text"]
+        source_metadata = group["metadata"]
 
         if not text:
             continue
 
+        # Preserve the original metadata for a single source unit.
+        metadata = dict(source_metadata[0]) if len(source_metadata) == 1 else {}
+
+        if len(source_metadata) > 1:
+            first = source_metadata[0]
+            last = source_metadata[-1]
+
+            for field in ("sheet_name", "page_number"):
+                if first.get(field) is not None and first.get(field) == last.get(field):
+                    metadata[field] = first[field]
+
+            row_numbers = [
+                item["row_number"]
+                for item in source_metadata
+                if item.get("row_number") is not None
+            ]
+            if row_numbers:
+                metadata["row_number"] = row_numbers[0]
+                metadata["source_location"] = (
+                    f"Rows {row_numbers[0]}-{row_numbers[-1]}"
+                )
+            else:
+                locations = [
+                    item["source_location"]
+                    for item in source_metadata
+                    if item.get("source_location")
+                ]
+                if locations:
+                    metadata["source_location"] = (
+                        f"{locations[0]} - {locations[-1]}"
+                    )
+
         start = 0
-
         while start < len(text):
-
-            end = min(
-                start + CHUNK_SIZE,
-                len(text)
-            )
-
+            end = min(start + chunk_size, len(text))
             chunk_text = text[start:end].strip()
 
             if chunk_text:
-
-                metadata = {
-                    key: value
-                    for key, value in unit.items()
-                    if key != "text"
-                }
-
                 chunks.append({
                     "content": chunk_text,
-                    "metadata": metadata
+                    "metadata": metadata.copy()
                 })
 
             if end == len(text):
@@ -552,7 +709,6 @@ def create_text_chunks(units):
             start += step
 
     return chunks
-
 
 # ============================================================
 # 10. UPLOAD AND PROCESS DOCUMENT
@@ -621,7 +777,7 @@ def upload_document(
             safe_filename
         )
 
-        chunks = create_text_chunks(units)
+        chunks = create_text_chunks(units, extension.lstrip("."))
 
         if not chunks:
             raise ValueError(
@@ -867,6 +1023,20 @@ def remove_document(document_id: str):
     else:
         stored_path = None
 
+    # Mark the document as unavailable before cleanup. If any cleanup
+    # step fails, a later delete request can safely retry the operation.
+    marked_for_deletion = update_document_status(
+        document_id=document_id,
+        status="deleting"
+    )
+
+    if not marked_for_deletion:
+        raise RuntimeError(
+            "Unable to mark document for deletion."
+        )
+
+    # These operations are intentionally idempotent so a retry can
+    # finish cleanup after a partial failure.
     delete_document_vectors(
         document_id
     )
@@ -925,9 +1095,12 @@ def normalize_text(value: str):
 def tokenize_text(value: str):
     """Extracts alphanumeric terms, including identifiers."""
 
+    # Unicode-aware tokenization preserves words from non-Latin scripts
+    # while continuing to split identifiers on punctuation and underscores.
     return re.findall(
-        r"[a-z0-9]+",
-        normalize_text(value)
+        r"[^\\W_]+",
+        normalize_text(value),
+        flags=re.UNICODE
     )
 
 
@@ -1044,122 +1217,91 @@ def calculate_bm25_scores(
     question: str,
     chunks: list[dict],
     k1: float = 1.5,
-    b: float = 0.75
+    b: float = 0.75,
+    tokenized_documents: list[list[str]] = None,
+    document_frequencies: dict = None,
+    average_document_length: float = None
 ):
     """
-    Calculates BM25 relevance scores across the supplied chunk corpus.
-
-    BM25 uses term frequency, inverse document frequency and document
-    length normalisation. No additional package or model is required.
+    Calculates BM25 scores. Corpus tokenization and statistics can be
+    supplied from the metadata-versioned cache to avoid rebuilding them
+    for every question.
     """
 
     if not chunks:
         return []
 
     if k1 <= 0 or not 0 <= b <= 1:
-        raise ValueError(
-            "BM25 requires k1 > 0 and b between 0 and 1."
-        )
+        raise ValueError("BM25 requires k1 > 0 and b between 0 and 1.")
 
     query_terms = [
-        token
-        for token in tokenize_text(question)
+        token for token in tokenize_text(question)
         if token not in STOP_WORDS and len(token) > 1
     ]
-
     if not query_terms:
         return [0.0] * len(chunks)
 
-    tokenized_documents = [
-        [
-            token
-            for token in tokenize_text(chunk.get("content", ""))
-            if token not in STOP_WORDS and len(token) > 1
+    if tokenized_documents is None:
+        tokenized_documents = [
+            [
+                token for token in tokenize_text(chunk.get("content", ""))
+                if token not in STOP_WORDS and len(token) > 1
+            ]
+            for chunk in chunks
         ]
-        for chunk in chunks
-    ]
 
     document_count = len(tokenized_documents)
+    document_lengths = [len(tokens) for tokens in tokenized_documents]
 
-    document_lengths = [
-        len(tokens)
-        for tokens in tokenized_documents
-    ]
-
-    average_document_length = (
-        sum(document_lengths) / document_count
-        if document_count else 0.0
-    )
+    if average_document_length is None:
+        average_document_length = (
+            sum(document_lengths) / document_count if document_count else 0.0
+        )
 
     if average_document_length == 0:
         return [0.0] * document_count
 
-    document_frequencies = {}
-
-    for tokens in tokenized_documents:
-        for term in set(tokens):
-            document_frequencies[term] = (
-                document_frequencies.get(term, 0) + 1
-            )
+    if document_frequencies is None:
+        document_frequencies = {}
+        for tokens in tokenized_documents:
+            for term in set(tokens):
+                document_frequencies[term] = (
+                    document_frequencies.get(term, 0) + 1
+                )
 
     query_term_frequencies = {}
-
     for term in query_terms:
         query_term_frequencies[term] = (
             query_term_frequencies.get(term, 0) + 1
         )
 
     scores = []
-
-    for tokens, document_length in zip(
-        tokenized_documents,
-        document_lengths
-    ):
-
+    for tokens, document_length in zip(tokenized_documents, document_lengths):
         term_frequencies = {}
-
         for term in tokens:
-            term_frequencies[term] = (
-                term_frequencies.get(term, 0) + 1
-            )
+            term_frequencies[term] = term_frequencies.get(term, 0) + 1
 
         score = 0.0
-
         for term, query_frequency in query_term_frequencies.items():
-
             frequency = term_frequencies.get(term, 0)
-
             if frequency == 0:
                 continue
 
             document_frequency = document_frequencies.get(term, 0)
-
             inverse_document_frequency = math.log(
-                1.0
-                + (
+                1.0 + (
                     document_count - document_frequency + 0.5
-                ) / (
-                    document_frequency + 0.5
-                )
+                ) / (document_frequency + 0.5)
             )
-
-            length_normalisation = (
-                frequency
-                + k1 * (
-                    1.0 - b
-                    + b * document_length / average_document_length
-                )
+            length_normalisation = frequency + k1 * (
+                1.0 - b
+                + b * document_length / average_document_length
             )
-
-            term_score = (
+            score += (
                 inverse_document_frequency
-                * (
-                    frequency * (k1 + 1.0)
-                )
+                * (frequency * (k1 + 1.0))
                 / length_normalisation
-            )
-
-            score += term_score * query_frequency
+            ) * query_frequency
 
         scores.append(round(score, 6))
 
@@ -1184,56 +1326,130 @@ def retrieve_keyword_matches(
     exact_terms = extract_exact_terms(question)
 
     documents = get_all_documents()
-
     completed_documents = {
-        document.get("document_id"): document
-        for document in documents
-        if document.get("status") == "completed"
-        and document.get("document_id")
+        item.get("document_id"): item
+        for item in documents
+        if item.get("status") == "completed" and item.get("document_id")
     }
 
     if document_id:
         completed_documents = {
-            current_id: document
-            for current_id, document in completed_documents.items()
+            current_id: item
+            for current_id, item in completed_documents.items()
             if current_id == document_id
         }
 
     if not completed_documents:
         return []
 
-    stored_chunks = get_document_chunks(
-        document_id=document_id
-    )
-
-    eligible_chunks = []
-
-    for chunk in stored_chunks:
-
-        current_document_id = chunk.get("document_id")
-        document = completed_documents.get(current_document_id)
-
-        if not document:
-            continue
-
-        content = chunk.get("content") or ""
-
-        if not content.strip():
-            continue
-
-        chunk["filename"] = (
-            chunk.get("filename")
-            or document.get("filename", "")
+    # Use the full completed-corpus signature so all workers can detect
+    # uploads, completed processing, and deletions on their next query.
+    signature = tuple(sorted(
+        (
+            current_id,
+            str(item.get("updated_at", "")),
+            int(item.get("total_chunks", 0) or 0)
         )
+        for current_id, item in completed_documents.items()
+    ))
 
-        eligible_chunks.append(chunk)
+    with _BM25_CACHE_LOCK:
+        if _BM25_CORPUS_CACHE["signature"] != signature:
+            stored_chunks = get_document_chunks()
+            eligible_chunks = []
 
-    if not eligible_chunks:
+            all_completed_documents = {
+                item.get("document_id"): item
+                for item in documents
+                if item.get("status") == "completed"
+                and item.get("document_id")
+            }
+
+            for chunk in stored_chunks:
+                source_document = all_completed_documents.get(
+                    chunk.get("document_id")
+                )
+                content = chunk.get("content") or ""
+                if not source_document or not content.strip():
+                    continue
+
+                chunk["filename"] = (
+                    chunk.get("filename")
+                    or source_document.get("filename", "")
+                )
+                eligible_chunks.append(chunk)
+
+            tokenized_documents = [
+                [
+                    token for token in tokenize_text(chunk.get("content", ""))
+                    if token not in STOP_WORDS and len(token) > 1
+                ]
+                for chunk in eligible_chunks
+            ]
+
+            document_frequencies = {}
+            document_lengths = []
+            for tokens in tokenized_documents:
+                document_lengths.append(len(tokens))
+                for term in set(tokens):
+                    document_frequencies[term] = (
+                        document_frequencies.get(term, 0) + 1
+                    )
+
+            average_document_length = (
+                sum(document_lengths) / len(document_lengths)
+                if document_lengths else 0.0
+            )
+
+            _BM25_CORPUS_CACHE.update({
+                "signature": signature,
+                "chunks": eligible_chunks,
+                "tokens": tokenized_documents,
+                "document_frequencies": document_frequencies,
+                "average_document_length": average_document_length
+            })
+
+        cached_chunks = _BM25_CORPUS_CACHE["chunks"]
+        cached_tokens = _BM25_CORPUS_CACHE["tokens"]
+        cached_frequencies = _BM25_CORPUS_CACHE["document_frequencies"]
+        cached_average_length = _BM25_CORPUS_CACHE["average_document_length"]
+
+        indexed_items = [
+            (chunk, tokens)
+            for chunk, tokens in zip(cached_chunks, cached_tokens)
+            if chunk.get("document_id") in completed_documents
+        ]
+
+    if not indexed_items:
         return []
+
+    eligible_chunks = [item[0] for item in indexed_items]
+    tokenized_documents = [item[1] for item in indexed_items]
+
+    # Recompute document frequencies for a document-scoped query, but
+    # reuse cached tokenization. Full-corpus queries reuse all cached stats.
+    if document_id:
+        document_frequencies = {}
+        lengths = []
+        for tokens in tokenized_documents:
+            lengths.append(len(tokens))
+            for term in set(tokens):
+                document_frequencies[term] = (
+                    document_frequencies.get(term, 0) + 1
+                )
+        average_document_length = (
+            sum(lengths) / len(lengths) if lengths else 0.0
+        )
+    else:
+        document_frequencies = cached_frequencies
+        average_document_length = cached_average_length
 
     bm25_scores = calculate_bm25_scores(
         question=question,
-        chunks=eligible_chunks
+        chunks=eligible_chunks,
+        tokenized_documents=tokenized_documents,
+        document_frequencies=document_frequencies,
+        average_document_length=average_document_length
     )
 
     maximum_bm25_score = max(
@@ -1346,9 +1562,12 @@ def retrieve_relevant_chunks(
         question
     )
 
+    # Over-fetch before applying completed-document eligibility.
+    # This avoids losing valid results when stale or failed document
+    # vectors are present near the top of the semantic ranking.
     semantic_results = search_similar_chunks(
         query_embedding=query_embedding,
-        top_k=top_k,
+        top_k=min(top_k * 5, 50),
         document_id=document_id
     )
 
@@ -1366,9 +1585,11 @@ def retrieve_relevant_chunks(
         chunk
         for chunk in semantic_results
         if chunk.get("document_id") in completed_document_ids
+        and (not document_id or chunk.get("document_id") == document_id)
         and chunk.get("chunk_id")
-        and chunk.get("content")
-    ]
+        and isinstance(chunk.get("content"), str)
+        and chunk.get("content").strip()
+    ][:top_k]
 
     keyword_results = retrieve_keyword_matches(
         question=question,
@@ -1929,44 +2150,49 @@ def ask_document_question(
             assistant_message_data
         )
 
-        # Mark user question as completed.
+        # The answer is now persisted. Mark the question completed
+        # before writing secondary analytics so an analytics failure
+        # cannot incorrectly mark a successful answer as failed.
         update_message_status(
             user_message_id,
             "completed"
         )
 
         # ----------------------------------------------------
-        # STEP 10: Save token usage and estimated API cost
+        # STEP 10: Save usage and conversation activity metadata
         # ----------------------------------------------------
 
-        usage_document = create_usage_document(
-            user_id=user_id,
-            conversation_id=conversation_id,
-            model=usage["model"],
-            input_tokens=usage["input_tokens"],
-            output_tokens=usage["output_tokens"],
-            thoughts_tokens=usage["thoughts_tokens"],
-            tool_use_prompt_tokens=usage["tool_use_prompt_tokens"],
-            total_tokens=usage["total_tokens"],
-            input_cost_usd=usage["input_cost_usd"],
-            output_cost_usd=usage["output_cost_usd"],
-            total_cost_usd=usage["total_cost_usd"]
-        )
+        try:
+            usage_document = create_usage_document(
+                user_id=user_id,
+                conversation_id=conversation_id,
+                model=usage["model"],
+                input_tokens=usage["input_tokens"],
+                output_tokens=usage["output_tokens"],
+                thoughts_tokens=usage["thoughts_tokens"],
+                tool_use_prompt_tokens=usage["tool_use_prompt_tokens"],
+                total_tokens=usage["total_tokens"],
+                input_cost_usd=usage["input_cost_usd"],
+                output_cost_usd=usage["output_cost_usd"],
+                total_cost_usd=usage["total_cost_usd"]
+            )
 
-        create_usage_record(
-            usage_document
-        )
+            create_usage_record(usage_document)
 
-        # ----------------------------------------------------
-        # STEP 11: Update conversation timestamp
-        # ----------------------------------------------------
+            update_conversation(
+                conversation_id,
+                {
+                    "updated_at": datetime.now(timezone.utc)
+                }
+            )
 
-        update_conversation(
-            conversation_id,
-            {
-                "updated_at": datetime.now(timezone.utc)
-            }
-        )
+        except Exception:
+            # Answer and messages are already saved. Keep the successful
+            # response intact and record the secondary persistence failure.
+            logger.exception(
+                "RAG answer saved, but usage or conversation metadata "
+                "could not be updated."
+            )
 
         # ----------------------------------------------------
         # STEP 12: Return RAG response

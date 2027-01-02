@@ -24,55 +24,68 @@ def verify_password(plain_password: str, hashed_password: str) -> bool:
 
 
 def create_access_token(user_id: str, role: str) -> str:
-    """Create a signed token that expires after the configured duration."""
-    header = {"alg": "HS256", "typ": "JWT"}
+    """Create a custom signed access token (not a JWT)."""
     payload = {
-        "sub": user_id,
+        "user_id": user_id,
         "role": role,
-        "exp": int(time.time()) + settings.ACCESS_TOKEN_EXPIRE_MINUTES * 60
+        "expires_at": int(time.time())
+        + settings.ACCESS_TOKEN_EXPIRE_MINUTES * 60,
     }
+    payload_bytes = json.dumps(
+        payload,
+        separators=(",", ":"),
+        sort_keys=True,
+    ).encode("utf-8")
+    encoded_payload = base64.urlsafe_b64encode(
+        payload_bytes
+    ).rstrip(b"=").decode("ascii")
 
-    def encode_part(value):
-        raw = json.dumps(value, separators=(",", ":")).encode()
-        return base64.urlsafe_b64encode(raw).rstrip(b"=").decode()
-
-    message = f"{encode_part(header)}.{encode_part(payload)}"
     signature = hmac.new(
-        settings.SECRET_KEY.encode(),
-        message.encode(),
-        hashlib.sha256
+        settings.SECRET_KEY.encode("utf-8"),
+        encoded_payload.encode("ascii"),
+        hashlib.sha256,
     ).digest()
-    encoded_signature = base64.urlsafe_b64encode(signature).rstrip(b"=").decode()
-    return f"{message}.{encoded_signature}"
+    encoded_signature = base64.urlsafe_b64encode(
+        signature
+    ).rstrip(b"=").decode("ascii")
+
+    return f"{encoded_payload}.{encoded_signature}"
 
 
 def _decode_access_token(token: str) -> dict:
-    """Verify the token signature and expiry before reading its user ID."""
+    """Verify a custom signed access token and its expiry."""
     try:
-        header_part, payload_part, signature_part = token.split(".")
-        message = f"{header_part}.{payload_part}"
-        expected = hmac.new(
-            settings.SECRET_KEY.encode(),
-            message.encode(),
-            hashlib.sha256
+        encoded_payload, encoded_signature = token.split(".")
+        expected_signature = hmac.new(
+            settings.SECRET_KEY.encode("utf-8"),
+            encoded_payload.encode("ascii"),
+            hashlib.sha256,
         ).digest()
-        actual = base64.urlsafe_b64decode(
-            signature_part + "=" * (-len(signature_part) % 4)
+        actual_signature = base64.urlsafe_b64decode(
+            encoded_signature
+            + "=" * (-len(encoded_signature) % 4)
         )
 
-        if not hmac.compare_digest(expected, actual):
+        if not hmac.compare_digest(expected_signature, actual_signature):
             raise ValueError("Invalid token signature")
 
-        payload_text = base64.urlsafe_b64decode(
-            payload_part + "=" * (-len(payload_part) % 4)
+        payload_bytes = base64.urlsafe_b64decode(
+            encoded_payload + "=" * (-len(encoded_payload) % 4)
         )
-        payload = json.loads(payload_text)
+        payload = json.loads(payload_bytes.decode("utf-8"))
 
-        if payload.get("exp", 0) < time.time():
+        if not isinstance(payload, dict):
+            raise ValueError("Invalid token payload")
+
+        expires_at = payload.get("expires_at")
+        if not isinstance(expires_at, int) or expires_at <= int(time.time()):
             raise ValueError("Token has expired")
 
+        if not payload.get("user_id"):
+            raise ValueError("Token user is missing")
+
         return payload
-    except Exception as error:
+    except (ValueError, TypeError, KeyError, UnicodeDecodeError, json.JSONDecodeError) as error:
         raise ValueError("Invalid or expired access token") from error
 
 
@@ -88,7 +101,7 @@ def get_current_user(
 
     try:
         payload = _decode_access_token(credentials.credentials)
-        user = user_repository.find_user_by_id(payload.get("sub", ""))
+        user = user_repository.find_user_by_id(payload.get("user_id", ""))
         if not user or not user.get("is_active", False):
             raise ValueError("User account is unavailable.")
         return user

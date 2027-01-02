@@ -11,7 +11,7 @@ router = APIRouter(prefix="/chat", tags=["AI Tutor Chat"])
     "/ask",
     response_model=ChatResponse,
     summary="Ask the AI Tutor",
-    description="Creates or continues an authenticated user's conversation."
+    description="Send a message to the AI Tutor. Omit conversation_id to start a conversation or provide it to continue an existing one. Requires a Bearer access token."
 )
 def ask_question(
     chat_data: ChatRequest,

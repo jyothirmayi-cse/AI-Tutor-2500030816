@@ -18,8 +18,14 @@ def _public_user(user):
 
 
 def register_user(user_data):
+    full_name = user_data.full_name.strip()
     email = str(user_data.email).strip().lower()
     username = user_data.username.strip()
+
+    if not full_name:
+        raise ValueError("Full name cannot be empty.")
+    if not username:
+        raise ValueError("Username cannot be empty.")
 
     if user_repository.find_user_by_email(email):
         raise ValueError("Email already registered")
@@ -27,7 +33,7 @@ def register_user(user_data):
         raise ValueError("Username already taken")
 
     user_document = create_user_document(
-        full_name=user_data.full_name.strip(),
+        full_name=full_name,
         gender=user_data.gender,
         location=user_data.location,
         email=email,
@@ -53,9 +59,17 @@ def get_user(user_id: str):
 
 
 def update_user(user_id: str, update_data):
-    changes = update_data.model_dump(exclude_unset=True)
+    changes = update_data.model_dump(
+        exclude_unset=True,
+        exclude_none=True,
+    )
     if not changes:
         raise ValueError("At least one field must be provided")
+
+    if "full_name" in changes:
+        changes["full_name"] = changes["full_name"].strip()
+        if not changes["full_name"]:
+            raise ValueError("Full name cannot be empty")
 
     if "email" in changes:
         changes["email"] = str(changes["email"]).strip().lower()
@@ -65,6 +79,8 @@ def update_user(user_id: str, update_data):
 
     if "username" in changes:
         changes["username"] = changes["username"].strip()
+        if not changes["username"]:
+            raise ValueError("Username cannot be empty")
         existing = user_repository.find_user_by_username(changes["username"])
         if existing and str(existing["_id"]) != user_id:
             raise ValueError("Username already taken")

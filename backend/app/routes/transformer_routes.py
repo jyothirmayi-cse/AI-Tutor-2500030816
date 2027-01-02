@@ -64,28 +64,7 @@ def handle_transformer_error(error: Exception, operation: str):
     "/encoder",
     response_model=EncoderResponse,
     summary="BERT Encoder - Text Encoding",
-    description="""
-    **Architecture:** Encoder-only Transformer
-
-    **Model:** bert-base-uncased
-
-    **Purpose:**
-    Demonstrates tokenization, contextual embeddings and
-    attention-layer information using BERT.
-
-    **Input:**
-    Any non-empty English text.
-
-    **Output:**
-    - Tokens and token count
-    - Embedding dimension and shape
-    - Pooled embedding shape
-    - Attention-layer information
-    - Inference latency
-
-    **Suggested test:**
-    Artificial intelligence is transforming education.
-    """,
+    description="Encodes the input with BERT. Submit non-empty text to view tokens, embedding dimensions, pooled embedding shape, attention-layer details and inference time. The model loads on first use.",
 )
 def bert_encoder(request: TransformerRequest):
     try:
@@ -103,36 +82,7 @@ def bert_encoder(request: TransformerRequest):
     "/decoder",
     response_model=GenerationResponse,
     summary="GPT-2 Decoder - Text Generation",
-    description="""
-    **Architecture:** Decoder-only Transformer
-
-    **Model:** GPT-2
-
-    **Purpose:**
-    Demonstrates autoregressive text generation.
-
-    **Available generation methods:**
-
-    1. **Sampling**
-       - Set `do_sample=true`.
-       - Uses `temperature` and `top_p`.
-       - Example: temperature=0.7, top_p=0.9.
-
-    2. **Greedy Decoding**
-       - Set `do_sample=false`.
-       - Selects the highest-probability next token.
-
-    **Parameters:**
-
-    - `max_new_tokens`: 1-100.
-    - `do_sample`: true or false.
-    - `temperature`: greater than 0.
-    - `top_p`: greater than 0 and up to 1.
-
-    **Suggested comparison:**
-    Submit the same prompt once with do_sample=true and
-    once with do_sample=false.
-    """,
+    description="Generates text with GPT-2. Provide a prompt and set max_new_tokens. Use do_sample=true for sampling with temperature and top_p, or false for greedy decoding. The model loads on first use.",
 )
 def gpt2_decoder(request: TransformerGenerationRequest):
     try:
@@ -156,35 +106,7 @@ def gpt2_decoder(request: TransformerGenerationRequest):
     "/seq2seq-generate",
     response_model=Seq2SeqGenerationResponse,
     summary="FLAN-T5 - Encoder-Decoder Text Generation",
-    description="""
-    **Architecture:** Encoder-decoder Transformer
-
-    **Model:** google/flan-t5-small
-
-    **Purpose:**
-    Demonstrates instruction-based text-to-text generation.
-
-    **Suggested tasks to test:**
-
-    1. Text generation.
-    2. Question answering.
-    3. Text summarization.
-    4. Concept explanation.
-    5. Text transformation.
-
-    **Example inputs:**
-
-    - Explain how artificial intelligence works with an example.
-    - Summarize the following paragraph: [your paragraph].
-    - What is the difference between AI and machine learning?
-    - Translate English to French: Good morning.
-
-    **Parameters:**
-
-    - `max_new_tokens`: 1-100.
-
-    **Generation method:** Beam Search with 4 beams.
-    """,
+    description="Runs instruction-based text generation with FLAN-T5. Provide a task such as explaining, summarising or answering a question and set max_new_tokens. The model loads on first use.",
 )
 def flan_t5_generation(request: Seq2SeqGenerationRequest):
     try:
@@ -208,67 +130,7 @@ def flan_t5_generation(request: Seq2SeqGenerationRequest):
     "/translate",
     response_model=TranslationResponse,
     summary="mT5 - Multilingual Translation",
-    description="""
-    **Architecture:** Encoder-decoder Transformer
-
-    **Model:** Gunal13/mt5-small-11lang
-
-    **Purpose:**
-    Demonstrates multilingual sequence-to-sequence translation.
-
-    **Configured language options:**
-
-    - English
-    - Hindi
-    - Telugu
-    - Tamil
-    - Kannada
-    - Malayalam
-    - Marathi
-    - Spanish
-    - Chinese
-    - Arabic
-    - Russian
-    - Afrikaans
-
-    **Supported translation directions in this implementation:**
-
-    - English to a configured target language.
-    - A configured source language to English.
-
-    **Not supported:**
-    Direct translation between two non-English languages.
-
-    **Generation method:**
-    Beam Search.
-
-    **Beam width:** 4 (fixed in the service).
-
-    **Parameters:**
-
-    - `source_language`: Select a configured source language.
-    - `target_language`: Select a configured target language.
-    - `max_new_tokens`: 1-100.
-
-    **Example 1: English to Telugu**
-
-    source_language = English
-    target_language = Telugu
-
-    **Example 2: Hindi to English**
-
-    source_language = Hindi
-    target_language = English
-
-    **Example 3: English to Tamil**
-
-    source_language = English
-    target_language = Tamil
-
-    **Note:** The configured language list is an application
-    allowlist. Verify actual language support and translation
-    quality against the selected checkpoint.
-    """,
+    description="Translates text using the configured mT5 checkpoint. Select source_language and target_language from the configured language list. This implementation supports English-to-other-language and other-language-to-English directions. The model loads on first use.",
 )
 def mt5_translation(request: TranslationRequest):
     try:
@@ -291,77 +153,7 @@ def mt5_translation(request: TranslationRequest):
     "/autoregressive",
     response_model=AutoregressiveResponse,
     summary="GPT-2 - Autoregressive Decoding Strategies",
-    description="""
-    **Architecture:** Decoder-only Autoregressive Transformer
-
-    **Model:** GPT-2
-
-    **Purpose:**
-    Demonstrates next-token prediction and compares six
-    decoding strategies.
-
-    **Select one strategy using the `strategy` field:**
-
-    **1. Greedy Decoding**
-    - Value: `greedy`
-    - Selects the highest-probability next token.
-
-    **2. Random Sampling**
-    - Value: `random`
-    - Randomly samples from the complete vocabulary.
-
-    **3. Temperature Sampling**
-    - Value: `temperature`
-    - Uses the `temperature` parameter.
-    - Lower temperature produces more focused sampling.
-    - Higher temperature increases randomness.
-
-    **4. Top-K Sampling**
-    - Value: `top_k`
-    - Uses the `top_k` parameter.
-    - Example: top_k=50.
-    - Samples from the K highest-probability tokens.
-
-    **5. Top-P / Nucleus Sampling**
-    - Value: `top_p`
-    - Uses the `top_p` parameter.
-    - Example: top_p=0.9.
-    - Samples from the smallest token set whose cumulative
-      probability reaches the specified threshold.
-
-    **6. Beam Search**
-    - Value: `beam_search`
-    - Uses the `num_beams` parameter.
-    - Allowed beam width: 2-10.
-    - Example: num_beams=3.
-    - Maintains multiple candidate sequences.
-
-    **Common parameter:**
-
-    - `max_new_tokens`: 1-100.
-
-    **Suggested testing sequence:**
-
-    1. Keep the input text identical.
-    2. Test strategy=greedy.
-    3. Test strategy=random.
-    4. Test strategy=temperature with temperature=0.7.
-    5. Test strategy=top_k with top_k=50.
-    6. Test strategy=top_p with top_p=0.9.
-    7. Test strategy=beam_search with num_beams=3.
-
-    Compare the generated text, token probabilities, token count
-    and inference latency.
-
-    **Important distinction:**
-
-    Causal masking is part of GPT-2's attention architecture.
-    The six decoding strategies control how the next token is selected.
-    They are not six different attention masks.
-
-    **Note:** For beam search, individual greedy next-token
-    probabilities are not reported by this implementation.
-    """,
+    description="Demonstrates GPT-2 autoregressive generation. Choose greedy, random, temperature, top_k, top_p or beam_search and adjust the relevant parameters. The response includes generated tokens and step details where available. The model loads on first use.",
 )
 def autoregressive_generation(request: AutoregressiveRequest):
     try:

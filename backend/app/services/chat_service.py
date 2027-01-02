@@ -30,7 +30,7 @@ logger = logging.getLogger(__name__)
 # ============================================================
 
 # Maximum number of previous messages included in the prompt.
-MAX_HISTORY_MESSAGES = 10
+MAX_HISTORY_MESSAGES = settings.CHAT_MAX_HISTORY_MESSAGES
 
 
 # ============================================================

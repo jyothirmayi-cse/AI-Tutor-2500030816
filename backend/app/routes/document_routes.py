@@ -17,7 +17,7 @@ from app.controllers.document_controller import (
 router = APIRouter(prefix="/documents", tags=["Documents and RAG"])
 
 
-@router.post("/upload", summary="Upload and process documents")
+@router.post("/upload", summary="Upload and process documents", description="Upload supported PDF, DOCX, TXT, CSV or XLSX files. The backend extracts text, creates chunks, generates embeddings and stores them for RAG. Admin access is required.")
 async def upload_documents(
     files: List[UploadFile] = File(...),
     _admin=Depends(get_current_admin)
@@ -25,7 +25,7 @@ async def upload_documents(
     return await upload_documents_controller(files)
 
 
-@router.get("/conversations/{user_id}", summary="Get Document RAG conversation history")
+@router.get("/conversations/{user_id}", summary="Get Document RAG conversation history", description="Provide a user ID to list that user's Document RAG conversations. Users can view their own history; admins can view any user's history.")
 def get_document_rag_conversations(
     user_id: str,
     current_user=Depends(get_current_user)
@@ -37,7 +37,7 @@ def get_document_rag_conversations(
     return get_document_rag_conversations_controller(user_id=user_id)
 
 
-@router.get("/conversations/{conversation_id}/messages", summary="Get Document RAG conversation messages")
+@router.get("/conversations/{conversation_id}/messages", summary="Get Document RAG conversation messages", description="Provide the conversation ID and its owner's user ID to retrieve messages and source references. Users can view their own conversation; admins can view any user's conversation.")
 def get_document_rag_messages(
     conversation_id: str,
     user_id: str = Query(...),
@@ -53,22 +53,22 @@ def get_document_rag_messages(
     )
 
 
-@router.get("/", summary="Get all uploaded documents")
+@router.get("/", summary="Get all uploaded documents", description="Returns metadata and processing status for uploaded documents. Admin access is required.")
 def get_all_documents(_admin=Depends(get_current_admin)):
     return get_documents_controller()
 
 
-@router.get("/{document_id}", summary="Get document details")
+@router.get("/{document_id}", summary="Get document details", description="Provide a document ID to retrieve its filename, type, processing status and chunk count. Admin access is required.")
 def get_document(document_id: str, _admin=Depends(get_current_admin)):
     return get_document_controller(document_id)
 
 
-@router.delete("/{document_id}", summary="Delete a document")
+@router.delete("/{document_id}", summary="Delete a document", description="Deletes the selected document and its stored chunks and file. Admin access is required.")
 def delete_document(document_id: str, _admin=Depends(get_current_admin)):
     return delete_document_controller(document_id)
 
 
-@router.post("/ask", summary="Ask a question using Document RAG")
+@router.post("/ask", summary="Ask a question using Document RAG", description="Ask a question using all completed documents or restrict retrieval with document_id. Optionally provide conversation_id to continue a conversation. Requires a Bearer access token.")
 def ask_question(
     request: RAGQuestionRequest,
     current_user=Depends(get_current_user)

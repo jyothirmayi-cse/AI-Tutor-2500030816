@@ -15,7 +15,7 @@ from app.integrations.embedding_integration import (
 
 from app.integrations.chroma_integration import (
     search_similar_chunks,
-    get_document_collection
+    get_document_chunks
 )
 
 from app.schemas.evaluation_schema import (
@@ -29,7 +29,8 @@ from app.schemas.evaluation_schema import (
 )
 
 from app.repositories.document_repository import (
-    get_document_by_id
+    get_document_by_id,
+    get_all_documents
 )
 
 
@@ -55,9 +56,11 @@ def tokenize_text(text: str) -> list[str]:
     BM25 uses these tokens to calculate lexical relevance.
     """
 
+    # Keep evaluation tokenization consistent with document retrieval.
     return re.findall(
-        r"[a-z0-9]+",
-        text.casefold()
+        r"[^\\W_]+",
+        text.casefold(),
+        flags=re.UNICODE
     )
 
 
@@ -170,49 +173,25 @@ def get_document_chunks_for_evaluation(
             "Document is not ready for evaluation."
         )
 
-    collection = get_document_collection()
-
     try:
 
-        stored = collection.get(
-            where={
-                "document_id": document_id
-            },
-            include=[
-                "documents",
-                "metadatas"
-            ]
+        stored_chunks = get_document_chunks(
+            document_id=document_id
         )
 
-        ids = stored.get("ids", []) or []
-        contents = stored.get("documents", []) or []
-        metadatas = stored.get("metadatas", []) or []
-
-        chunks = []
-
-        for chunk_id, content, metadata in zip(
-            ids,
-            contents,
-            metadatas
-        ):
-
-            chunks.append(
-                EvaluationChunk(
-                    chunk_id=chunk_id,
-                    document_id=metadata.get(
-                        "document_id",
-                        document_id
-                    ),
-                    filename=metadata.get(
-                        "filename",
-                        document.get("filename", "")
-                    ),
-                    page_number=metadata.get(
-                        "page_number"
-                    ),
-                    content=content or ""
-                )
+        chunks = [
+            EvaluationChunk(
+                chunk_id=chunk["chunk_id"],
+                document_id=chunk.get("document_id") or document_id,
+                filename=chunk.get(
+                    "filename",
+                    document.get("filename", "")
+                ),
+                page_number=chunk.get("page_number"),
+                content=chunk.get("content", "")
             )
+            for chunk in stored_chunks
+        ]
 
         return {
             "success": True,
@@ -244,53 +223,38 @@ def load_evaluation_corpus(
     Otherwise, all stored document chunks are loaded.
     """
 
-    collection = get_document_collection()
-
     try:
 
-        if document_id:
+        stored_chunks = get_document_chunks(
+            document_id=document_id
+        )
 
-            stored = collection.get(
-                where={
-                    "document_id": document_id
-                },
-                include=[
-                    "documents",
-                    "metadatas"
-                ]
+        completed_document_ids = {
+            document.get("document_id")
+            for document in get_all_documents()
+            if document.get("status") == "completed"
+            and document.get("document_id")
+        }
+
+        if document_id and document_id not in completed_document_ids:
+            raise ValueError(
+                "The selected document is not ready for evaluation."
             )
 
-        else:
-
-            stored = collection.get(
-                include=[
-                    "documents",
-                    "metadatas"
-                ]
-            )
-
-        ids = stored.get("ids", []) or []
-        contents = stored.get("documents", []) or []
-        metadatas = stored.get("metadatas", []) or []
-
-        corpus = []
-
-        for chunk_id, content, metadata in zip(
-            ids,
-            contents,
-            metadatas
-        ):
-
-            corpus.append({
-                "chunk_id": chunk_id,
-                "document_id": metadata.get("document_id"),
-                "filename": metadata.get("filename", ""),
-                "page_number": metadata.get("page_number"),
-                "content": content or "",
-                "metadata": metadata
-            })
-
-        return corpus
+        return [
+            {
+                "chunk_id": chunk["chunk_id"],
+                "document_id": chunk.get("document_id"),
+                "filename": chunk.get("filename", ""),
+                "page_number": chunk.get("page_number"),
+                "content": chunk.get("content", ""),
+                "metadata": chunk
+            }
+            for chunk in stored_chunks
+            if chunk.get("document_id") in completed_document_ids
+            and chunk.get("chunk_id")
+            and chunk.get("content", "").strip()
+        ]
 
     except Exception as error:
 

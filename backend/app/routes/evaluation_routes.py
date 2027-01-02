@@ -1,69 +1,34 @@
+from fastapi import APIRouter, Depends
 
-# ============================================================
-# 1. IMPORT REQUIRED MODULES
-# ============================================================
-
-from fastapi import APIRouter
-
-from app.schemas.evaluation_schema import (
-    RAGEvaluationRequest
-)
-
+from app.core.security import get_current_admin
+from app.schemas.evaluation_schema import RAGEvaluationRequest
 from app.controllers.evaluation_controller import (
     run_rag_evaluation_controller,
     get_evaluation_chunks_controller
 )
 
+router = APIRouter(prefix="/evaluation", tags=["RAG Evaluation"])
 
-# ============================================================
-# 2. EVALUATION ROUTER CONFIGURATION
-# ============================================================
-
-router = APIRouter(
-    prefix="/evaluation",
-    tags=["RAG Evaluation"]
-)
-
-
-# ============================================================
-# 3. GET DOCUMENT CHUNKS
-# ============================================================
 
 @router.get(
     "/chunks/{document_id}",
     summary="Get document chunks for evaluation",
-    description=(
-        "Returns stored chunk IDs, content, filename and page number "
-        "for a document. Use these chunk IDs to identify ground-truth "
-        "relevant chunks before running retrieval evaluation."
-    )
+    description="Provide a completed document ID to retrieve its stored chunks. Use the returned chunk IDs as relevant_chunk_ids when preparing evaluation questions. Admin access is required."
 )
-def get_document_chunks(document_id: str):
+def get_document_chunks(
+    document_id: str,
+    _admin=Depends(get_current_admin)
+):
+    return get_evaluation_chunks_controller(document_id)
 
-    return get_evaluation_chunks_controller(
-        document_id
-    )
-
-
-# ============================================================
-# 4. RUN COMPARATIVE RAG EVALUATION
-# ============================================================
 
 @router.post(
     "/run",
     summary="Run comparative RAG retrieval evaluation",
-    description=(
-        "Compares three retrieval approaches: "
-        "Dense Retrieval using ChromaDB, "
-        "Sparse Retrieval using BM25 and "
-        "Hybrid Retrieval using Reciprocal Rank Fusion (RRF). "
-        "Evaluation metrics include Precision@K, Recall@K, "
-        "Mean Reciprocal Rank (MRR) and retrieval latency. "
-        "Provide each question with its ground-truth relevant chunk IDs."
-    )
+    description="Submit evaluation questions with relevant chunk IDs to compare dense, BM25 sparse and hybrid RRF retrieval using Precision@K, Recall@K, reciprocal rank and latency. Admin access is required."
 )
-def run_evaluation(request: RAGEvaluationRequest):
-
-    return run_rag_evaluation_controller(
-        request
-    )
+def run_evaluation(
+    request: RAGEvaluationRequest,
+    _admin=Depends(get_current_admin)
+):
+    return run_rag_evaluation_controller(request)

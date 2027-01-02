@@ -25,25 +25,27 @@ logger = logging.getLogger(__name__)
 # ============================================================
 
 # Number of retry attempts for temporary Gemini API failures.
-MAX_RETRIES = 3
+MAX_RETRIES = settings.LLM_MAX_RETRIES
 
 # Delay between retry attempts.
-RETRY_DELAY_SECONDS = 2
+RETRY_DELAY_SECONDS = settings.LLM_RETRY_DELAY_SECONDS
 
 # Select the configured LLM provider.
 LLM_PROVIDER = settings.LLM_PROVIDER.lower()
 
 # Select the model configured for the active provider.
 LLM_MODEL = (
-    settings.LLM_MODEL
-    if settings.LLM_MODEL
-    else GEMINI_MODEL
+    settings.LLM_MODEL.strip()
+    if settings.LLM_MODEL.strip()
+    else (
+        GEMINI_MODEL
+        if LLM_PROVIDER == "gemini"
+        else settings.OLLAMA_MODEL
+    )
 )
 
 # Ollama server configuration.
 OLLAMA_BASE_URL = settings.OLLAMA_BASE_URL.rstrip("/")
-
-OLLAMA_MODEL = settings.OLLAMA_MODEL
 
 
 # ============================================================
@@ -203,12 +205,12 @@ def _generate_gemini_response(
 
             logger.info(
                 "Sending request to Gemini. Model=%s Attempt=%s",
-                GEMINI_MODEL,
+                LLM_MODEL,
                 attempt
             )
 
             response = client.models.generate_content(
-                model=GEMINI_MODEL,
+                model=LLM_MODEL,
                 contents=prompt
             )
 
@@ -244,7 +246,7 @@ def _generate_gemini_response(
 
             return {
                 "answer": answer.strip(),
-                "model": GEMINI_MODEL,
+                "model": LLM_MODEL,
                 **usage
             }
 
@@ -302,9 +304,9 @@ def _generate_ollama_response(
     must already be available in the local Ollama installation.
     """
 
-    if not OLLAMA_MODEL:
+    if not LLM_MODEL:
         raise RuntimeError(
-            "OLLAMA_MODEL is not configured."
+            "No model is configured for the Ollama provider."
         )
 
     endpoint = (
@@ -312,7 +314,7 @@ def _generate_ollama_response(
     )
 
     payload = {
-        "model": OLLAMA_MODEL,
+        "model": LLM_MODEL,
         "prompt": prompt,
         "stream": False
     }
@@ -321,13 +323,13 @@ def _generate_ollama_response(
 
         logger.info(
             "Sending request to Ollama. Model=%s",
-            OLLAMA_MODEL
+            LLM_MODEL
         )
 
         response = requests.post(
             endpoint,
             json=payload,
-            timeout=300
+            timeout=settings.OLLAMA_REQUEST_TIMEOUT_SECONDS
         )
 
         response.raise_for_status()
@@ -347,7 +349,7 @@ def _generate_ollama_response(
 
         return {
             "answer": answer.strip(),
-            "model": OLLAMA_MODEL,
+            "model": LLM_MODEL,
 
             # Ollama usage fields are returned when available.
             "input_tokens": result.get(

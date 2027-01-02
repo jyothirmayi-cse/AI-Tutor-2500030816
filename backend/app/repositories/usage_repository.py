@@ -1,4 +1,7 @@
 
+from bson import ObjectId
+from bson.errors import InvalidId
+
 from app.core.database import database
 
 
@@ -198,9 +201,14 @@ def get_document_rag_usage_by_conversation(
     is a Document RAG conversation.
     """
 
+    try:
+        object_id = ObjectId(conversation_id)
+    except (InvalidId, TypeError):
+        return None
+
     conversation = conversations_collection.find_one(
         {
-            "_id": __import__("bson").ObjectId(conversation_id),
+            "_id": object_id,
             "conversation_type": "document_rag"
         }
     )
@@ -208,10 +216,7 @@ def get_document_rag_usage_by_conversation(
     if not conversation:
         return None
 
-    return get_usage_by_conversation(
-        conversation_id
-    )
-
+    return get_usage_by_conversation(conversation_id)
 
 # ============================================================
 # 10. GENERATE DOCUMENT RAG USAGE SUMMARY

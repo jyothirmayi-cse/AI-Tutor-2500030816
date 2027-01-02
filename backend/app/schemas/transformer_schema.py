@@ -3,6 +3,8 @@ from typing import Literal, Optional
 
 from pydantic import BaseModel, Field
 
+from app.core.config import settings
+
 
 # =====================================================
 # 1. BERT - ENCODER
@@ -50,10 +52,10 @@ class TransformerGenerationRequest(BaseModel):
     )
 
     max_new_tokens: int = Field(
-        default=50,
+        default=min(50, settings.TRANSFORMER_MAX_GENERATION_TOKENS),
         ge=1,
-        le=100,
-        description="Maximum number of new tokens to generate. Allowed range: 1-100.",
+        le=settings.TRANSFORMER_MAX_GENERATION_TOKENS,
+        description="Maximum number of new tokens to generate, within the configured application limit.",
     )
 
     do_sample: bool = Field(
@@ -118,10 +120,10 @@ class Seq2SeqGenerationRequest(BaseModel):
     )
 
     max_new_tokens: int = Field(
-        default=100,
+        default=min(100, settings.TRANSFORMER_MAX_GENERATION_TOKENS),
         ge=1,
-        le=100,
-        description="Maximum number of generated tokens. Allowed range: 1-100.",
+        le=settings.TRANSFORMER_MAX_GENERATION_TOKENS,
+        description="Maximum number of generated tokens, within the configured application limit.",
     )
 
 
@@ -173,10 +175,10 @@ class TranslationRequest(BaseModel):
     )
 
     max_new_tokens: int = Field(
-        default=100,
+        default=min(100, settings.TRANSFORMER_MAX_GENERATION_TOKENS),
         ge=1,
-        le=100,
-        description="Maximum number of translation tokens. Allowed range: 1-100.",
+        le=settings.TRANSFORMER_MAX_GENERATION_TOKENS,
+        description="Maximum number of translation tokens, within the configured application limit.",
     )
 
 
@@ -211,8 +213,8 @@ class AutoregressiveRequest(BaseModel):
     max_new_tokens: int = Field(
         default=5,
         ge=1,
-        le=100,
-        description="Maximum number of tokens to generate. Allowed range: 1-100.",
+        le=settings.TRANSFORMER_MAX_GENERATION_TOKENS,
+        description="Maximum number of tokens to generate, within the configured application limit.",
     )
 
     strategy: Literal[
