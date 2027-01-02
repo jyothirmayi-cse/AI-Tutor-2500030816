@@ -17,7 +17,7 @@ class UserRegisterRequest(BaseModel):
     username: str = Field(..., min_length=3, max_length=50, description="Unique username (3–50 characters).")
     password: str = Field(..., min_length=8, max_length=128, description="Password (8–128 characters).")
     contact_number: str = Field(default="", max_length=20)
-    role: Literal["learner", "instructor", "admin"] = Field(default="learner", description="Account role to register.")
+    role: Literal["learner"] = Field(default="learner", description="Public registration creates learner accounts only. Instructor and administrator accounts must be created by an administrator.")
 
     @field_validator("email")
     @classmethod
