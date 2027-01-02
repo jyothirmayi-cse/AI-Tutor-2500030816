@@ -55,13 +55,6 @@ def list_course_learners(course_id: str, current_user=Depends(get_current_user))
         raise HTTPException(status_code=404, detail=str(error)) from error
 
 
-@router.put("/{course_id}", summary="Update course (admin)", tags=["Admin - Course Management"])
-def update_course(course_id: str, request: CourseUpdateRequest, _admin=Depends(get_current_admin)):
-    try:
-        return course_service.update_course(course_id, request)
-    except ValueError as error:
-        raise HTTPException(status_code=400, detail=str(error)) from error
-
 
 @router.post("/{course_id}/learners/{learner_id}", summary="Enroll learner (admin or assigned instructor)",
              description="Admins can enrol in any course; instructors can enrol only in courses assigned to them.",
@@ -75,10 +68,4 @@ def enroll_learner(course_id: str, learner_id: str, current_user=Depends(get_cur
         raise HTTPException(status_code=400, detail=str(error)) from error
 
 
-@router.delete("/{course_id}/learners/{learner_id}", summary="Remove learner from course (admin)",
-               tags=["Admin - Course Management"])
-def unenroll_learner(course_id: str, learner_id: str, _admin=Depends(get_current_admin)):
-    try:
-        return course_service.unenroll_learner(course_id, learner_id)
-    except ValueError as error:
-        raise HTTPException(status_code=404, detail=str(error)) from error
+
