@@ -9,7 +9,7 @@ class QuizQuestionCreate(BaseModel):
     options: list[str] = Field(..., min_length=2, max_length=6)
     correct_option_index: int = Field(..., ge=0, le=5)
     explanation: str = Field(default="", max_length=3000)
-    difficulty: Literal["easy", "medium", "hard"] = "medium"
+    difficulty: Literal["easy", "medium", "hard"] = Field(default="medium", description="Difficulty: easy, medium or hard.")
 
     @model_validator(mode="after")
     def validate_options(self):
@@ -33,8 +33,8 @@ class QuizQuestionUpdate(BaseModel):
     options: list[str] | None = Field(default=None, min_length=2, max_length=6)
     correct_option_index: int | None = Field(default=None, ge=0, le=5)
     explanation: str | None = Field(default=None, max_length=3000)
-    difficulty: Literal["easy", "medium", "hard"] | None = None
-    is_active: bool | None = None
+    difficulty: Literal["easy", "medium", "hard"] | None = Field(default=None, description="Difficulty: easy, medium or hard.")
+    is_active: bool | None = Field(default=None, description="true makes the question available; false hides it from learner quizzes.")
 
 
 class QuizRetrievalRequest(BaseModel):

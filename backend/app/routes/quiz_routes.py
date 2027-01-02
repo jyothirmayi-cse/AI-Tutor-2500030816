@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, status, Query
 
 from app.core.security import get_current_user
 from app.schemas.quiz_schema import (
@@ -33,7 +33,7 @@ def list_questions(
     topic: str | None = None,
     difficulty: str | None = None,
     count: int = 30,
-    include_answers: bool = False,
+    include_answers: bool = Query(False, description="true includes answer keys for Admins and assigned Instructors; false returns learner-safe questions. Learners always receive answer-free questions."),
     user=Depends(get_current_user),
 ):
     if count < 1 or count > 100:
