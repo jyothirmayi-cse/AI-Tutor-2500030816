@@ -7,7 +7,8 @@ from app.services import course_service
 router = APIRouter(prefix="/courses")
 
 
-@router.post("/", status_code=status.HTTP_201_CREATED, summary="Create course (admin)")
+@router.post("/", status_code=status.HTTP_201_CREATED, summary="Create course (admin)",
+    tags=["Admin - Course Management"])
 def create_course(
     request: CourseCreateRequest,
     admin=Depends(get_current_admin),
@@ -18,7 +19,8 @@ def create_course(
         raise HTTPException(status_code=400, detail=str(error)) from error
 
 
-@router.get("/", summary="List courses available to current user")
+@router.get("/", summary="List courses available to current user",
+    tags=["Learner - Courses"])
 def list_courses(current_user=Depends(get_current_user)):
     return {
         "success": True,
@@ -26,7 +28,8 @@ def list_courses(current_user=Depends(get_current_user)):
     }
 
 
-@router.get("/{course_id}", summary="Get course details within role access")
+@router.get("/{course_id}", summary="Get course details within role access",
+    tags=["Shared - Courses"])
 def get_course(
     course_id: str,
     current_user=Depends(get_current_user),
@@ -39,7 +42,8 @@ def get_course(
         raise HTTPException(status_code=404, detail=str(error)) from error
 
 
-@router.get("/{course_id}/learners", summary="List course learners (admin or assigned instructor)")
+@router.get("/{course_id}/learners", summary="List course learners (admin or assigned instructor)",
+    tags=["Instructor - Course Management"])
 def list_course_learners(
     course_id: str,
     current_user=Depends(get_current_user),
@@ -52,7 +56,8 @@ def list_course_learners(
         raise HTTPException(status_code=404, detail=str(error)) from error
 
 
-@router.put("/{course_id}", summary="Update course (admin)")
+@router.put("/{course_id}", summary="Update course (admin)",
+    tags=["Admin - Course Management"])
 def update_course(
     course_id: str,
     request: CourseUpdateRequest,
@@ -64,7 +69,8 @@ def update_course(
         raise HTTPException(status_code=400, detail=str(error)) from error
 
 
-@router.post("/{course_id}/learners/{learner_id}", summary="Enroll learner (admin)")
+@router.post("/{course_id}/learners/{learner_id}", summary="Enroll learner (admin)",
+    tags=["Admin - Course Management"])
 def enroll_learner(
     course_id: str,
     learner_id: str,
@@ -76,7 +82,8 @@ def enroll_learner(
         raise HTTPException(status_code=400, detail=str(error)) from error
 
 
-@router.delete("/{course_id}/learners/{learner_id}", summary="Remove learner from course (admin)")
+@router.delete("/{course_id}/learners/{learner_id}", summary="Remove learner from course (admin)",
+    tags=["Admin - Course Management"])
 def unenroll_learner(
     course_id: str,
     learner_id: str,

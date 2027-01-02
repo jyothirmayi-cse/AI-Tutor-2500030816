@@ -14,7 +14,8 @@ router = APIRouter(prefix="/chat")
     "/prompt-options",
     summary="Get supported AI Tutor prompt options",
     description="Returns the prompt modes and response controls accepted by POST /chat/ask. Does not expose internal system prompts.",
-)
+,
+    tags=["Shared - AI Tutor"])
 def get_prompt_options(current_user=Depends(get_current_user)):
     return {
         "success": True,
@@ -50,7 +51,8 @@ def get_prompt_options(current_user=Depends(get_current_user)):
     response_model=ChatResponse,
     summary="Ask the AI Tutor",
     description="Send a message to the AI Tutor. Omit conversation_id to start a conversation or provide it to continue an existing one. Requires a Bearer access token."
-)
+,
+    tags=["Learner - AI Tutor"])
 def ask_question(
     chat_data: ChatRequest,
     current_user=Depends(get_current_user)
@@ -71,7 +73,8 @@ def ask_question(
         "and optionally accepts a `course_id`. Permissions are derived from the "
         "authenticated account; a client-supplied course ID does not grant access."
     )
-)
+,
+    tags=["Shared - AI Tutor"])
 def execute_tool(
     request: ToolExecutionRequest,
     current_user=Depends(get_current_user)

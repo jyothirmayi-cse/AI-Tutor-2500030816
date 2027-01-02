@@ -17,7 +17,8 @@ def _handle_error(error: Exception):
     raise error
 
 
-@router.post("/questions", status_code=status.HTTP_201_CREATED, summary="Create quiz question (admin or assigned instructor)")
+@router.post("/questions", status_code=status.HTTP_201_CREATED, summary="Create quiz question (admin or assigned instructor)",
+    tags=["Instructor - Quiz Management"])
 def create_question(request: QuizQuestionCreate, user=Depends(get_current_user)):
     try:
         return {"success": True, "question": quiz_service.create_question(request, user)}
@@ -25,7 +26,8 @@ def create_question(request: QuizQuestionCreate, user=Depends(get_current_user))
         _handle_error(error)
 
 
-@router.get("/questions", summary="List quiz questions accessible to current user")
+@router.get("/questions", summary="List quiz questions accessible to current user",
+    tags=["Shared - Quiz Access"])
 def list_questions(
     course_id: str,
     topic: str | None = None,
@@ -45,7 +47,8 @@ def list_questions(
         _handle_error(error)
 
 
-@router.put("/questions/{question_id}", summary="Update quiz question (admin or assigned instructor)")
+@router.put("/questions/{question_id}", summary="Update quiz question (admin or assigned instructor)",
+    tags=["Instructor - Quiz Management"])
 def update_question(question_id: str, request: QuizQuestionUpdate, user=Depends(get_current_user)):
     try:
         return {"success": True, "question": quiz_service.update_question(question_id, request, user)}
@@ -53,7 +56,8 @@ def update_question(question_id: str, request: QuizQuestionUpdate, user=Depends(
         _handle_error(error)
 
 
-@router.delete("/questions/{question_id}", summary="Delete quiz question (admin or assigned instructor)")
+@router.delete("/questions/{question_id}", summary="Delete quiz question (admin or assigned instructor)",
+    tags=["Instructor - Quiz Management"])
 def delete_question(question_id: str, user=Depends(get_current_user)):
     try:
         return quiz_service.delete_question(question_id, user)
@@ -61,7 +65,8 @@ def delete_question(question_id: str, user=Depends(get_current_user)):
         _handle_error(error)
 
 
-@router.post("/retrieve", summary="Retrieve quiz questions without exposing answers")
+@router.post("/retrieve", summary="Retrieve quiz questions without exposing answers",
+    tags=["Learner - Quizzes"])
 def retrieve_questions(request: QuizRetrievalRequest, user=Depends(get_current_user)):
     try:
         result = quiz_service.retrieve_quiz_questions(
@@ -72,7 +77,8 @@ def retrieve_questions(request: QuizRetrievalRequest, user=Depends(get_current_u
         _handle_error(error)
 
 
-@router.post("/submit", summary="Submit quiz answers and receive grading feedback")
+@router.post("/submit", summary="Submit quiz answers and receive grading feedback",
+    tags=["Learner - Quizzes"])
 def submit_quiz(request: QuizSubmissionRequest, user=Depends(get_current_user)):
     try:
         return quiz_service.submit_answers(request.course_id, request.answers, user)

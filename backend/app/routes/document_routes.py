@@ -17,7 +17,8 @@ from app.controllers.document_controller import (
 router = APIRouter(prefix="/documents")
 
 
-@router.post("/upload", summary="Upload and process documents", description="Upload supported PDF, DOCX, TXT, CSV or XLSX files. The backend extracts text, creates chunks, generates embeddings and stores them for RAG. Admin access is required.")
+@router.post("/upload", summary="Upload and process documents", description="Upload supported PDF, DOCX, TXT, CSV or XLSX files. The backend extracts text, creates chunks, generates embeddings and stores them for RAG. Admin access is required.",
+    tags=["Instructor - Documents and RAG"])
 async def upload_documents(
     files: List[UploadFile] = File(...),
     course_id: str = Form(...),
@@ -28,7 +29,8 @@ async def upload_documents(
     return await upload_documents_controller(files, course_id=course_id, uploader=current_user)
 
 
-@router.get("/conversations/{user_id}", summary="Get Document RAG conversation history", description="Provide a user ID to list that user's Document RAG conversations. Users can view their own history; admins can view any user's history.")
+@router.get("/conversations/{user_id}", summary="Get Document RAG conversation history", description="Provide a user ID to list that user's Document RAG conversations. Users can view their own history; admins can view any user's history.",
+    tags=["Learner - Documents and RAG"])
 def get_document_rag_conversations(
     user_id: str,
     current_user=Depends(get_current_user)
@@ -40,7 +42,8 @@ def get_document_rag_conversations(
     return get_document_rag_conversations_controller(user_id=user_id)
 
 
-@router.get("/conversations/{conversation_id}/messages", summary="Get Document RAG conversation messages", description="Provide the conversation ID and its owner's user ID to retrieve messages and source references. Users can view their own conversation; admins can view any user's conversation.")
+@router.get("/conversations/{conversation_id}/messages", summary="Get Document RAG conversation messages", description="Provide the conversation ID and its owner's user ID to retrieve messages and source references. Users can view their own conversation; admins can view any user's conversation.",
+    tags=["Learner - Documents and RAG"])
 def get_document_rag_messages(
     conversation_id: str,
     user_id: str = Query(...),
@@ -56,28 +59,32 @@ def get_document_rag_messages(
     )
 
 
-@router.get("/", summary="List manageable course documents", description="Admins see all documents and processing states. Instructors see documents in their assigned courses, including failed or incomplete uploads.")
+@router.get("/", summary="List manageable course documents", description="Admins see all documents and processing states. Instructors see documents in their assigned courses, including failed or incomplete uploads.",
+    tags=["Instructor - Documents and RAG"])
 def get_all_documents(current_user=Depends(get_current_user)):
     if current_user.get("role") not in {"admin", "instructor"}:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Admin or instructor access is required.")
     return get_documents_controller(current_user=current_user)
 
 
-@router.get("/{document_id}", summary="Get accessible document details", description="Admins and assigned instructors can view document metadata for documents they are permitted to manage.")
+@router.get("/{document_id}", summary="Get accessible document details", description="Admins and assigned instructors can view document metadata for documents they are permitted to manage.",
+    tags=["Instructor - Documents and RAG"])
 def get_document(document_id: str, current_user=Depends(get_current_user)):
     if current_user.get("role") not in {"admin", "instructor"}:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Admin or instructor access is required.")
     return get_document_controller(document_id, current_user=current_user)
 
 
-@router.delete("/{document_id}", summary="Delete an accessible course document", description="Admins can delete any document. Instructors can delete documents from their assigned courses.")
+@router.delete("/{document_id}", summary="Delete an accessible course document", description="Admins can delete any document. Instructors can delete documents from their assigned courses.",
+    tags=["Instructor - Documents and RAG"])
 def delete_document(document_id: str, current_user=Depends(get_current_user)):
     if current_user.get("role") not in {"admin", "instructor"}:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Admin or instructor access is required.")
     return delete_document_controller(document_id, current_user=current_user)
 
 
-@router.post("/ask", summary="Ask a question using Document RAG", description="Ask a question using all completed documents or restrict retrieval with document_id. Optionally provide conversation_id to continue a conversation. Requires a Bearer access token.")
+@router.post("/ask", summary="Ask a question using Document RAG", description="Ask a question using all completed documents or restrict retrieval with document_id. Optionally provide conversation_id to continue a conversation. Requires a Bearer access token.",
+    tags=["Learner - Documents and RAG"])
 def ask_question(
     request: RAGQuestionRequest,
     current_user=Depends(get_current_user)

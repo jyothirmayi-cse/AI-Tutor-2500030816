@@ -23,13 +23,15 @@ def _check_user_access(user_id: str, current_user):
         )
 
 
-@router.get("/user/{user_id}", response_model=list[UsageRecordResponse], summary="Get user usage", description="Returns chat token usage and estimated cost for the specified user. Users can view their own records; admins can view any user.")
+@router.get("/user/{user_id}", response_model=list[UsageRecordResponse], summary="Get user usage", description="Returns chat token usage and estimated cost for the specified user. Users can view their own records; admins can view any user.",
+    tags=["Shared - Usage"])
 def get_user_usage_api(user_id: str, current_user=Depends(get_current_user)):
     _check_user_access(user_id, current_user)
     return user_usage_controller(user_id)
 
 
-@router.get("/conversation/{conversation_id}", response_model=list[UsageRecordResponse], summary="Get conversation usage", description="Returns token usage and estimated cost records for a conversation. Admin access is required.")
+@router.get("/conversation/{conversation_id}", response_model=list[UsageRecordResponse], summary="Get conversation usage", description="Returns token usage and estimated cost records for a conversation. Admin access is required.",
+    tags=["Admin - Usage Analytics"])
 def get_conversation_usage_api(
     conversation_id: str,
     _admin=Depends(get_current_admin)
@@ -37,12 +39,14 @@ def get_conversation_usage_api(
     return conversation_usage_controller(conversation_id)
 
 
-@router.get("/summary", response_model=UsageSummaryResponse, summary="Get platform usage summary", description="Returns aggregated AI Tutor usage and estimated cost metrics. Admin access is required.")
+@router.get("/summary", response_model=UsageSummaryResponse, summary="Get platform usage summary", description="Returns aggregated AI Tutor usage and estimated cost metrics. Admin access is required.",
+    tags=["Admin - Usage Analytics"])
 def get_platform_usage_api(_admin=Depends(get_current_admin)):
     return platform_usage_controller()
 
 
-@router.get("/document-rag/user/{user_id}", response_model=list[UsageRecordResponse], summary="Get user Document RAG usage", description="Returns Document RAG token usage and estimated cost for the specified user. Users can view their own records; admins can view any user.")
+@router.get("/document-rag/user/{user_id}", response_model=list[UsageRecordResponse], summary="Get user Document RAG usage", description="Returns Document RAG token usage and estimated cost for the specified user. Users can view their own records; admins can view any user.",
+    tags=["Shared - Usage"])
 def get_document_rag_user_usage_api(
     user_id: str,
     current_user=Depends(get_current_user)
@@ -51,7 +55,8 @@ def get_document_rag_user_usage_api(
     return document_rag_user_usage_controller(user_id)
 
 
-@router.get("/document-rag/conversation/{conversation_id}", response_model=list[UsageRecordResponse], summary="Get Document RAG conversation usage", description="Returns usage and estimated cost records for the selected Document RAG conversation. Admin access is required.")
+@router.get("/document-rag/conversation/{conversation_id}", response_model=list[UsageRecordResponse], summary="Get Document RAG conversation usage", description="Returns usage and estimated cost records for the selected Document RAG conversation. Admin access is required.",
+    tags=["Admin - Usage Analytics"])
 def get_document_rag_conversation_usage_api(
     conversation_id: str,
     _admin=Depends(get_current_admin)
@@ -62,11 +67,13 @@ def get_document_rag_conversation_usage_api(
         raise HTTPException(status_code=404, detail=str(error)) from error
 
 
-@router.get("/document-rag/summary", response_model=UsageSummaryResponse, summary="Get Document RAG platform summary", description="Returns aggregated usage and estimated cost metrics for Document RAG. Admin access is required.")
+@router.get("/document-rag/summary", response_model=UsageSummaryResponse, summary="Get Document RAG platform summary", description="Returns aggregated usage and estimated cost metrics for Document RAG. Admin access is required.",
+    tags=["Admin - Usage Analytics"])
 def get_document_rag_platform_summary_api(_admin=Depends(get_current_admin)):
     return document_rag_platform_summary_controller()
 
 
-@router.get("/document-rag/models", summary="Get Document RAG model usage", description="Returns Document RAG usage grouped by model. Admin access is required.")
+@router.get("/document-rag/models", summary="Get Document RAG model usage", description="Returns Document RAG usage grouped by model. Admin access is required.",
+    tags=["Admin - Usage Analytics"])
 def get_document_rag_model_usage_api(_admin=Depends(get_current_admin)):
     return document_rag_model_usage_controller()
