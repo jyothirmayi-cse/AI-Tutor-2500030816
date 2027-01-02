@@ -7,7 +7,7 @@ from app.repositories import golden_set_repository as repository
 from app.prompts.tutor_prompts import build_course_prompt
 from app.services.llm_service import generate_response
 
-SEED_PATH = Path(__file__).resolve().parents[2] / "tests" / "golden_question_set.json"
+SEED_PATH = Path(__file__).resolve().parents[1] / "data" / "golden_question_set.json"
 
 def ensure_seeded():
     if repository.questions.count_documents({}) > 0:
