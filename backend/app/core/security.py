@@ -82,3 +82,15 @@ def get_current_admin(current_user=Depends(get_current_user)):
             detail="Administrator access is required.",
         )
     return current_user
+
+
+def get_current_instructor(current_user=Depends(get_current_user)):
+    if current_user.get("role") != "instructor":
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Instructor access is required.")
+    return current_user
+
+
+def get_current_learner(current_user=Depends(get_current_user)):
+    if current_user.get("role") != "learner":
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Learner access is required.")
+    return current_user

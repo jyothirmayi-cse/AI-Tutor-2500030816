@@ -1,7 +1,7 @@
 import logging
 import time
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Depends\nfrom app.core.security import get_current_admin, get_current_instructor, get_current_learner
 
 from app.core.config import settings
 from app.services.rag_sync_service import reconcile_rag_documents
@@ -97,3 +97,18 @@ def home():
         "success": True,
         "message": "Welcome to AI Tutor Backend",
     }
+
+
+# Role-prefixed API surfaces. Legacy unprefixed routes remain compatible.
+for role_prefix, role_dependency in (
+    ("/admin", get_current_admin),
+    ("/instructor", get_current_instructor),
+    ("/learner", get_current_learner),
+):
+    role_guard = [Depends(role_dependency)]
+    for protected_router in (
+        user_routes.router, chat_routes.router, usage_routes.router,
+        document_routes.router, evaluation_routes.router,
+        course_routes.router, quiz_routes.router,
+    ):
+        app.include_router(protected_router, prefix=role_prefix, dependencies=role_guard)
