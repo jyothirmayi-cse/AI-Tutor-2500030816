@@ -66,8 +66,8 @@ def ask_question(
     "/tools/execute",
     summary="Execute an allowlisted AI Tutor tool",
     description=(
-        "Executes the allowlisted `search_course_material` tool to search completed "
-        "course materials accessible to the authenticated user. It requires a `query` "
+        "Executes an allowlisted course-material or quiz-retrieval tool. The quiz tool returns active questions without answer keys. Course-material retrieval searches completed "
+        "course materials accessible to the authenticated user. Material retrieval requires a `query` "
         "and optionally accepts a `course_id`. Permissions are derived from the "
         "authenticated account; a client-supplied course ID does not grant access."
     )
@@ -82,6 +82,11 @@ def execute_tool(
             arguments=request.arguments,
             current_user=current_user,
         )
+    except PermissionError as error:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail=str(error),
+        ) from error
     except ValueError as error:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,

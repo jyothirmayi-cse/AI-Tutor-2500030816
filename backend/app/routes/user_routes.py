@@ -1,6 +1,9 @@
-from fastapi import APIRouter, Depends, HTTPException, status
+import hmac
+
+from fastapi import APIRouter, Depends, Header, HTTPException, status
 
 from app.core.security import get_current_admin, get_current_user
+from app.core.config import settings
 from app.schemas.user_schema import (
     UserRegisterRequest,
     InstructorCreateRequest,
@@ -19,8 +22,25 @@ router = APIRouter(prefix="/users", tags=["Users"])
     status_code=status.HTTP_201_CREATED,
     summary="Register a user", description="Register a learner, instructor or admin."
 )
-def register_user(user_data: UserRegisterRequest):
+def register_user(
+    user_data: UserRegisterRequest,
+    privileged_registration_secret: str | None = Header(default=None, alias="X-Privileged-Registration-Secret"),
+):
     try:
+        if user_data.role != "learner":
+            configured_secret = settings.PRIVILEGED_REGISTRATION_SECRET
+            if len(configured_secret) < 32:
+                raise HTTPException(
+                    status_code=status.HTTP_403_FORBIDDEN,
+                    detail="Privileged registration is not configured. Ask an administrator to create this account.",
+                )
+            if not privileged_registration_secret or not hmac.compare_digest(
+                privileged_registration_secret, configured_secret
+            ):
+                raise HTTPException(
+                    status_code=status.HTTP_403_FORBIDDEN,
+                    detail="A valid privileged registration secret is required.",
+                )
         return user_service.register_user(user_data)
     except ValueError as error:
         raise HTTPException(status_code=409, detail=str(error)) from error

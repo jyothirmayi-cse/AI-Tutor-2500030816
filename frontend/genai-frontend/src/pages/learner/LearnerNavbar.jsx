@@ -6,7 +6,7 @@ import '../../components/RoleNavbar.css'
 const learnerLinks = [
   { label: 'Home', path: '/learner', page: 'home', icon: 'home' },
   { label: 'Profile', path: '/learner/profile', page: 'profile', icon: 'user' },
-  { label: 'GenAI', path: '/learner/topics', page: 'topics', icon: 'sparkles' },
+  { label: 'Quizzes', path: '/learner/quizzes', page: 'quizzes', icon: 'book-open' },
   { label: 'Progress', path: '/learner/progress', page: 'progress', icon: 'chart' },
 ]
 function LearnerNavbar({ activePage }) {

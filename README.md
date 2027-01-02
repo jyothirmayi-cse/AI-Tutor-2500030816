@@ -71,6 +71,9 @@ DATABASE_NAME=ai_tutor_db
 GEMINI_API_KEY=your_gemini_api_key
 GEMINI_MODEL=your_configured_gemini_model
 
+# Required only when creating admin/instructor accounts through POST /users/register
+PRIVILEGED_REGISTRATION_SECRET=replace_with_a_random_secret_at_least_32_characters
+
 # LLM provider fallback: Gemini -> Groq -> Ollama
 LLM_PROVIDER=gemini
 LLM_MAX_RETRIES=2
@@ -122,7 +125,8 @@ The `POST /users/register` request schema includes role choices `learner`, `inst
 
 1. Open `http://127.0.0.1:2027/docs`.
 2. Expand `POST /users/register` and select the required role and gender in the request body.
-3. Submit the request and sign in using the created account.
+3. For learner registration, submit normally. For instructor or admin registration, configure PRIVILEGED_REGISTRATION_SECRET in backend .env and supply the matching X-Privileged-Registration-Secret header in Swagger. Never put this secret in frontend code.
+4. Submit the request and sign in using the created account.
 
 The public React registration page continues to submit `role: "learner"` only.
 
@@ -172,3 +176,27 @@ After cloning the repository, these directories/data are recreated as required. 
 ## Dependency management
 
 The backend dependency file currently contains pinned packages, including transitive dependencies. Do not remove or regenerate entries without validating the complete application environment. A future dependency-maintenance pass should identify direct dependencies and verify a clean installation and application startup before changing the lock/pin set.
+
+## Quiz retrieval and assessment
+
+The backend includes a course-aware quiz question bank. Questions are stored as structured MongoDB records and are separate from document-based RAG retrieval.
+
+- Admins and the instructor assigned to a course can create, update and delete that course's questions.
+- Learners can retrieve active questions only for courses they are enrolled in. Instructors can access only courses assigned to them.
+- Retrieval responses contain question text, options, topic and difficulty. They do not expose correct answers or explanations.
+- Learners submit selected option indexes to the grading endpoint. Correct answers and explanations are returned only after submission.
+- The AI Tutor tool allowlist includes `retrieve_quiz_questions`. It accepts `course_id` and optional `topic`, `difficulty` and `count` (1–30). The tool uses the authenticated user's course permissions and never returns answer keys.
+
+### Quiz API endpoints
+
+| Method | Endpoint | Purpose |
+|---|---|---|
+| POST | `/quizzes/questions` | Create a question (admin or assigned instructor) |
+| GET | `/quizzes/questions?course_id=...` | List accessible questions; answer keys are omitted by default |
+| PUT | `/quizzes/questions/{question_id}` | Update a question (admin or assigned instructor) |
+| DELETE | `/quizzes/questions/{question_id}` | Delete a question (admin or assigned instructor) |
+| POST | `/quizzes/retrieve` | Retrieve a learner-safe quiz set |
+| POST | `/quizzes/submit` | Submit answers and receive grading feedback |
+| POST | `/chat/tools/execute` | Execute `retrieve_quiz_questions` through the AI Tutor tool allowlist |
+
+Question creation requires `course_id`, `topic`, `question`, `options`, `correct_option_index` and optional `explanation` and `difficulty`. Difficulty values are `easy`, `medium` and `hard`. The correct option index is zero-based.

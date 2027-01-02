@@ -16,6 +16,7 @@ from app.routes import (
     document_routes,
     evaluation_routes,
     course_routes,
+    quiz_routes,
 )
 
 logging.basicConfig(
@@ -42,6 +43,7 @@ app.include_router(transformer_routes.router)
 app.include_router(document_routes.router)
 app.include_router(evaluation_routes.router)
 app.include_router(course_routes.router)
+app.include_router(quiz_routes.router)
 
 
 @app.on_event("startup")

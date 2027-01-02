@@ -18,6 +18,9 @@ class Settings(BaseSettings):
     JWT_ALGORITHM: str = "HS256"
     ACCESS_TOKEN_EXPIRE_MINUTES: int = Field(default=60, ge=1)
 
+    # Backend-only secret required for privileged role registration.
+    PRIVILEGED_REGISTRATION_SECRET: str = ""
+
     # Database.
     MONGODB_URL: str = "mongodb://localhost:27017"
     DATABASE_NAME: str = "ai_tutor_db"

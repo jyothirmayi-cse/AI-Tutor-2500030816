@@ -15,6 +15,10 @@ ALLOWED_TUTOR_TOOLS = {
         "description": "Retrieve course material the authenticated user may access.",
         "requires_authorization": True,
     },
+    "retrieve_quiz_questions": {
+        "description": "Retrieve active quiz questions for an accessible course, optionally filtered by topic and difficulty. Answer keys are never returned.",
+        "requires_authorization": True,
+    },
 }
 
 
@@ -91,17 +95,32 @@ def validate_tool_request(tool_name: str, arguments: dict[str, Any]) -> dict[str
         raise ValueError("Tool arguments must be a JSON object.")
     allowed_keys = {
         "search_course_material": {"query", "course_id"},
+        "retrieve_quiz_questions": {"course_id", "topic", "difficulty", "count"},
     }[tool_name]
     if set(arguments) - allowed_keys:
         raise ValueError("Tool request contains unsupported arguments.")
     required_keys = {
         "search_course_material": {"query"},
+        "retrieve_quiz_questions": {"course_id"},
     }[tool_name]
     if not required_keys.issubset(arguments):
         raise ValueError("Tool request is missing required arguments.")
-    for key, value in arguments.items():
-        if not isinstance(value, str) or not value.strip() or len(value) > 500:
-            raise ValueError(f"Invalid tool argument: {key}")
+    if tool_name == "search_course_material":
+        for key, value in arguments.items():
+            if not isinstance(value, str) or not value.strip() or len(value) > 500:
+                raise ValueError(f"Invalid tool argument: {key}")
+    else:
+        for key in ("course_id", "topic", "difficulty"):
+            value = arguments.get(key)
+            if key == "course_id" and (not isinstance(value, str) or not value.strip()):
+                raise ValueError("course_id must be a non-empty string.")
+            if key != "course_id" and value is not None and (not isinstance(value, str) or not value.strip() or len(value) > 160):
+                raise ValueError(f"Invalid tool argument: {key}")
+        if arguments.get("difficulty") not in (None, "easy", "medium", "hard"):
+            raise ValueError("difficulty must be easy, medium or hard.")
+        count = arguments.get("count", 5)
+        if not isinstance(count, int) or isinstance(count, bool) or count < 1 or count > 30:
+            raise ValueError("count must be an integer between 1 and 30.")
     return {"name": tool_name, "arguments": arguments, "requires_authorization": tool["requires_authorization"]}
 
 
@@ -162,6 +181,20 @@ def execute_tutor_tool(tool_name: str, arguments: dict[str, Any], current_user: 
     validate_tool_request(tool_name, arguments)
     if not isinstance(current_user, dict) or not current_user.get("_id"):
         raise ValueError("Authenticated user context is required for tool execution.")
+    if tool_name == "retrieve_quiz_questions":
+        from app.services.quiz_service import retrieve_quiz_questions
+        return {
+            "tool": tool_name,
+            "success": True,
+            **retrieve_quiz_questions(
+                course_id=arguments["course_id"],
+                user=current_user,
+                topic=arguments.get("topic"),
+                difficulty=arguments.get("difficulty"),
+                count=arguments.get("count", 5),
+            ),
+        }
+
     if tool_name != "search_course_material":
         raise ValueError("No execution handler is registered for this tool.")
 
