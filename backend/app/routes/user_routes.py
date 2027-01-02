@@ -66,36 +66,6 @@ def get_user(user_id: str, _admin=Depends(get_current_admin)):
         raise HTTPException(status_code=404, detail=str(error)) from error
 
 
-@router.put("/{user_id}", response_model=UserResponse, summary="Update user (admin)", description="Provide the user ID and only the profile fields to change. Admin access is required.",
-    tags=["Admin - User Management"])
-def update_user(
-    user_id: str,
-    update_data: UserUpdateRequest,
-    _admin=Depends(get_current_admin)
-):
-    try:
-        return user_service.update_user(user_id, update_data)
-    except ValueError as error:
-        raise HTTPException(status_code=400, detail=str(error)) from error
 
 
-@router.patch("/{user_id}/status", response_model=UserResponse, summary="Activate/deactivate user", description="Set is_active to true or false for the specified user. Admin access is required.",
-    tags=["Admin - User Management"])
-def update_user_status(
-    user_id: str,
-    request: UserStatusRequest,
-    _admin=Depends(get_current_admin)
-):
-    try:
-        return user_service.set_user_status(user_id, request.is_active)
-    except ValueError as error:
-        raise HTTPException(status_code=404, detail=str(error)) from error
 
-
-@router.delete("/{user_id}", summary="Delete user (admin)", description="Permanently deletes the user identified by user_id. Admin access is required.",
-    tags=["Admin - User Management"])
-def delete_user(user_id: str, _admin=Depends(get_current_admin)):
-    try:
-        return user_service.remove_user(user_id)
-    except ValueError as error:
-        raise HTTPException(status_code=404, detail=str(error)) from error
