@@ -14,7 +14,7 @@ router = APIRouter(prefix="/evaluation")
     "/chunks/{document_id}",
     summary="Get document chunks for evaluation",
     description="Provide a completed document ID to retrieve its stored chunks. Use the returned chunk IDs as relevant_chunk_ids when preparing evaluation questions. Admin access is required."
-,
+
     tags=["Admin - RAG Evaluation"])
 def get_document_chunks(
     document_id: str,
@@ -27,7 +27,7 @@ def get_document_chunks(
     "/run",
     summary="Run comparative RAG retrieval evaluation",
     description="Submit evaluation questions with relevant chunk IDs to compare dense, BM25 sparse and hybrid RRF retrieval using Precision@K, Recall@K, reciprocal rank and latency. Admin access is required."
-,
+
     tags=["Admin - RAG Evaluation"])
 def run_evaluation(
     request: RAGEvaluationRequest,

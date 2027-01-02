@@ -18,7 +18,7 @@ router = APIRouter(prefix="/users")
     response_model=UserResponse,
     status_code=status.HTTP_201_CREATED,
     summary="Register a user", description="Register a learner, instructor or admin."
-,
+
     tags=["Public - Registration"])
 def register_user(user_data: UserRegisterRequest):
     """Public registration for learner, instructor and admin roles."""
@@ -34,7 +34,7 @@ def register_user(user_data: UserRegisterRequest):
     status_code=status.HTTP_201_CREATED,
     summary="Create instructor account (admin)",
     description="Creates an active instructor account. Admin access is required. Public registration also accepts instructor and admin roles.",
-,
+
     tags=["Admin - User Management"])
 def create_instructor(
     user_data: InstructorCreateRequest,
