@@ -5,7 +5,7 @@ from typing import Any
 
 from pydantic import ValidationError
 
-from app.schemas.structured_output_schema import TutorResponse
+from app.schemas.structured_output_schema import DSAAnswer
 
 
 # Explicit allowlist: metadata only. No arbitrary Python, shell or database
@@ -18,8 +18,8 @@ ALLOWED_TUTOR_TOOLS = {
 }
 
 
-def validate_structured_output(raw_answer: str) -> dict[str, Any]:
-    """Parse JSON and validate it against the TutorResponse Pydantic contract."""
+def validate_structured_answer(raw_answer: str) -> dict[str, Any]:
+    """Parse JSON and validate it against the DSAAnswer Pydantic contract."""
     if not isinstance(raw_answer, str) or not raw_answer.strip():
         raise ValueError("The model returned an empty structured answer.")
     candidate = raw_answer.strip()
@@ -32,7 +32,7 @@ def validate_structured_output(raw_answer: str) -> dict[str, Any]:
     if not isinstance(payload, dict):
         raise ValueError("Structured answer must be a JSON object.")
     try:
-        validated = TutorResponse.model_validate(payload)
+        validated = DSAAnswer.model_validate(payload)
     except ValidationError as error:
         raise ValueError("Structured answer does not match the required schema.") from error
     return validated.model_dump()
@@ -60,8 +60,9 @@ def evaluate_answer_checklist(
     checks = {
         "question_present": bool(question_text.strip()),
         "answer_present": bool(answer_text.strip()),
-        "code_example_present_when_requested": (
-            "code" not in question_text.lower()
+        "java_example_present_when_requested": (
+            "java" not in question_text.lower()
+            or "java" in answer_text.lower()
             or "```" in answer_text
         ),
         "complexity_addressed_when_requested": (
@@ -125,8 +126,8 @@ def judge_answer(question: str, answer: str) -> dict[str, Any]:
     from app.services.llm_service import generate_response
 
     prompt = f"""
-Act as a cautious reviewer of an AI Tutor answer.
-Evaluate correctness, relevance, clarity and example quality.
+Act as a cautious reviewer of an AI Tutor answer to a DSA question.
+Evaluate correctness, relevance, clarity and Java-example quality.
 Do not assume an answer is correct merely because it sounds confident.
 Return only JSON with:
 score (integer 1 to 5), strengths (string), improvements (string).
