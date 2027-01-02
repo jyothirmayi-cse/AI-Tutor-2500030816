@@ -80,3 +80,18 @@ def remove_learner(course_id: str, learner_id: str):
         },
     )
     return get_course(course_id) if result.matched_count else None
+
+
+def assign_instructors(course_id: str, instructor_ids: list[str]):
+    """Add instructors to a course without duplicating existing assignments."""
+    object_id = _valid_id(course_id)
+    if object_id is None:
+        return None
+    result = courses_collection.update_one(
+        {"_id": object_id},
+        {
+            "$addToSet": {"instructor_ids": {"$each": instructor_ids}},
+            "$set": {"updated_at": datetime.now(timezone.utc)},
+        },
+    )
+    return get_course(course_id) if result.matched_count else None
