@@ -75,13 +75,6 @@ def get_document(document_id: str, current_user=Depends(get_current_user)):
     return get_document_controller(document_id, current_user=current_user)
 
 
-@router.delete("/{document_id}", summary="Delete an accessible course document", description="Admins can delete any document. Instructors can delete documents from their assigned courses.",
-    tags=["Instructor - Documents and RAG"])
-def delete_document(document_id: str, current_user=Depends(get_current_user)):
-    if current_user.get("role") not in {"admin", "instructor"}:
-        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Admin or instructor access is required.")
-    return delete_document_controller(document_id, current_user=current_user)
-
 
 @router.post("/ask", summary="Ask a question using Document RAG", description="Ask using completed materials in the selected course. Admins can query all materials; instructors can query assigned courses; learners can query enrolled courses only. Optionally provide document_id and conversation_id. Requires a Bearer access token.",
     tags=["Learner - Documents and RAG"])
