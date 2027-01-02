@@ -1996,7 +1996,23 @@ def generate_rag_answer(
     )
 
     if response_format == "json":
-        prompt += "\n\nReturn only valid JSON with fields: concept, explanation, code_example, complexity, practice_question. Do not use Markdown fences."
+        prompt += """
+
+STRICT STRUCTURED OUTPUT REQUIREMENTS:
+Return exactly one valid JSON object. Do not include Markdown fences, headings,
+comments, explanations before or after the JSON, or any additional properties.
+Use exactly these five properties, with these value types:
+{
+  "concept": "string: the topic or concept being explained",
+  "explanation": "string: the complete student-friendly explanation",
+  "code_example": "string: Java code when relevant, otherwise an empty string",
+  "complexity": "string: relevant time/space complexity, otherwise Not applicable",
+  "practice_question": "string: one related practice question, or an empty string"
+}
+All five properties are required. Every value must be a JSON string.
+Do not use null, numbers, arrays or nested objects as property values.
+Escape quotation marks and newlines correctly so the result is parseable JSON.
+"""
 
     llm_result = generate_response(
         prompt
