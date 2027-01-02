@@ -1,6 +1,7 @@
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+import re
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 
 Gender = Literal["Male", "Female", "Others"]
@@ -13,11 +14,19 @@ class UserRegisterRequest(BaseModel):
     full_name: str = Field(..., min_length=3, max_length=100)
     gender: Gender
     location: str = Field(default="", max_length=150)
-    email: str = Field(..., min_length=6, max_length=254, pattern=EMAIL_PATTERN)
+    email: str = Field(..., min_length=6, max_length=254, description="Valid email address (maximum 254 characters).")
     username: str = Field(..., min_length=3, max_length=50)
     password: str = Field(..., min_length=8, max_length=128)
     contact_number: str = Field(default="", max_length=20)
-    role: Literal["learner", "instructor", "admin"] = "learner"
+
+
+    @field_validator("email")
+    @classmethod
+    def validate_email(cls, value: str) -> str:
+        value = value.strip().lower()
+        if not re.fullmatch(EMAIL_PATTERN, value):
+            raise ValueError("Enter a valid email address.")
+        return value
 
 
 class InstructorCreateRequest(BaseModel):
@@ -32,6 +41,15 @@ class InstructorCreateRequest(BaseModel):
     contact_number: str = Field(default="", max_length=20)
 
 
+    @field_validator("email")
+    @classmethod
+    def validate_email(cls, value: str) -> str:
+        value = value.strip().lower()
+        if not re.fullmatch(EMAIL_PATTERN, value):
+            raise ValueError("Enter a valid email address.")
+        return value
+
+
 class UserUpdateRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -44,8 +62,19 @@ class UserUpdateRequest(BaseModel):
     role: Literal["admin", "instructor", "learner"] | None = None
 
 
+    @field_validator("email")
+    @classmethod
+    def validate_email(cls, value: str | None) -> str | None:
+        if value is None:
+            return value
+        value = value.strip().lower()
+        if not re.fullmatch(EMAIL_PATTERN, value):
+            raise ValueError("Enter a valid email address.")
+        return value
+
+
 class UserStatusRequest(BaseModel):
-    is_active: bool
+    is_active: bool = Field(..., description="true activates the account; false deactivates it.")
 
 
 class UserResponse(BaseModel):
