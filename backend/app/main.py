@@ -1,7 +1,8 @@
 import logging
 import time
 
-from fastapi import FastAPI, Depends\nfrom app.core.security import get_current_admin, get_current_instructor, get_current_learner
+from fastapi import FastAPI, Depends
+from app.core.security import get_current_admin, get_current_instructor, get_current_learner
 
 from app.core.config import settings
 from app.services.rag_sync_service import reconcile_rag_documents
