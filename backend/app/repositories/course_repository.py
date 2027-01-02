@@ -55,10 +55,29 @@ def assign_instructors(course_id: str, instructor_ids: list[str]):
     object_id = _valid_id(course_id)
     if object_id is None:
         return None
+    course = get_course(course_id)
+    if not course:
+        return None
+
+    # Migrate the legacy singular field into the canonical list before
+    # adding instructors, so an existing instructor is never lost.
+    existing_ids = course.get("instructor_ids")
+    if existing_ids is None:
+        existing_ids = []
+
+    legacy_id = course.get("instructor_id")
+    combined_ids = list(dict.fromkeys(
+        [str(value) for value in existing_ids]
+        + ([str(legacy_id)] if legacy_id else [])
+        + [str(value) for value in instructor_ids]
+    ))
+
     result = courses_collection.update_one(
         {"_id": object_id},
-        {"$addToSet": {"instructor_ids": {"$each": instructor_ids}},
-         "$set": {"updated_at": datetime.now(timezone.utc)}},
+        {"$set": {
+            "instructor_ids": combined_ids,
+            "updated_at": datetime.now(timezone.utc),
+        }},
     )
     return get_course(course_id) if result.matched_count else None
 
