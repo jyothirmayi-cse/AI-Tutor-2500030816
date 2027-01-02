@@ -25,7 +25,10 @@ CHROMA_DB_PATH = settings.CHROMA_DB_PATH
 
 COLLECTION_NAME = settings.CHROMA_COLLECTION_NAME
 
+
 # Initialise the persistent ChromaDB client once.
+# The same client is reused throughout the application.
+
 chroma_client = chromadb.PersistentClient(
     path=CHROMA_DB_PATH,
     settings=ChromaSettings(
@@ -191,6 +194,12 @@ def search_similar_chunks(
     Retrieves semantically relevant document chunks.
 
     An optional document ID restricts retrieval to one document.
+
+    Performance improvement:
+    Removed the preliminary collection.count() operation.
+
+    ChromaDB directly performs similarity retrieval and applies
+    the optional document filter through its query operation.
     """
 
     if top_k < 1:
@@ -218,22 +227,12 @@ def search_similar_chunks(
                 "document_id": document_id
             }
 
-            # Count only chunks belonging to the selected document.
-            available_chunks = collection.count(
-                where=where_filter
-            )
-
-        else:
-
-            available_chunks = collection.count()
-
-        if available_chunks == 0:
-            return []
-
-        # Retrieve the required number of nearest chunks.
+        # Retrieve relevant chunks directly.
+        # ChromaDB returns available matching results without
+        # requiring a separate collection.count() operation.
         results = collection.query(
             query_embeddings=[query_embedding],
-            n_results=min(top_k, available_chunks),
+            n_results=top_k,
             where=where_filter,
             include=[
                 "documents",

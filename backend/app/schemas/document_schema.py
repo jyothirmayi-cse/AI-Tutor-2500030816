@@ -39,6 +39,18 @@ class DocumentListResponse(BaseModel):
 
 
 class RAGQuestionRequest(BaseModel):
+    user_id: str = Field(
+        ...,
+        min_length=1,
+        description="ID of the user asking the document question."
+    )
+
+    conversation_id: Optional[str] = Field(
+        default=None,
+        description="Existing document RAG conversation ID. "
+                    "If omitted, a new conversation will be created."
+    )
+
     question: str = Field(
         ...,
         min_length=1,
@@ -72,6 +84,7 @@ class RetrievedSource(BaseModel):
 
 class RAGQuestionResponse(BaseModel):
     success: bool
+    conversation_id: str
     question: str
     answer: str
     retrieved_chunks: int

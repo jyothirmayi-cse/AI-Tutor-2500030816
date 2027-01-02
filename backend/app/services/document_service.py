@@ -1,3 +1,4 @@
+
 # ============================================================
 # 1. IMPORT REQUIRED LIBRARIES
 # ============================================================
@@ -8,7 +9,7 @@ import re
 import time
 import logging
 
-from datetime import datetime
+from datetime import datetime, timezone
 from pathlib import Path
 
 import pymupdf
@@ -26,6 +27,33 @@ from app.repositories.document_repository import (
     get_all_documents,
     update_document_status,
     delete_document,
+)
+
+from app.repositories.conversation_repository import (
+    create_conversation,
+    find_conversation_by_id,
+    update_conversation,
+)
+
+from app.repositories.message_repository import (
+    create_message,
+    update_message_status,
+)
+
+from app.repositories.usage_repository import (
+    create_usage_record,
+)
+
+from app.models.conversation_model import (
+    create_conversation_document,
+)
+
+from app.models.message_model import (
+    create_message_document,
+)
+
+from app.models.usage_model import (
+    create_usage_document,
 )
 
 from app.integrations.embedding_integration import (
@@ -82,7 +110,6 @@ SUPPORTED_EXTENSIONS = settings.supported_extensions
 def extract_pdf_units(file_content: bytes):
     """
     Extracts readable text from every PDF page.
-
     Page numbers are preserved for source references.
     """
 
@@ -152,7 +179,6 @@ def extract_docx_units(file_content: bytes):
 
         units = []
 
-        # Extract paragraphs.
         for index, paragraph in enumerate(
             document.paragraphs,
             start=1
@@ -167,7 +193,6 @@ def extract_docx_units(file_content: bytes):
                     "source_location": f"Paragraph {index}"
                 })
 
-        # Extract table rows.
         for table_index, table in enumerate(
             document.tables,
             start=1
@@ -339,7 +364,6 @@ def extract_csv_units(file_content: bytes):
 def extract_xlsx_units(file_content: bytes):
     """
     Extracts worksheet data from Excel files.
-
     The first row is treated as the column header.
     """
 
@@ -470,7 +494,6 @@ def extract_document_units(
 def create_text_chunks(units):
     """
     Divides extracted document content into smaller chunks.
-
     Source metadata is preserved for citations.
     """
 
@@ -574,7 +597,6 @@ def upload_document(
             "Uploaded file is empty."
         )
 
-    # Validate configured file-size limit.
     maximum_size = (
         settings.MAX_UPLOAD_SIZE_MB * 1024 * 1024
     )
@@ -592,13 +614,11 @@ def upload_document(
 
     try:
 
-        # Extract document content.
         units, total_pages = extract_document_units(
             file_content,
             safe_filename
         )
 
-        # Create chunks.
         chunks = create_text_chunks(units)
 
         if not chunks:
@@ -606,7 +626,6 @@ def upload_document(
                 "No text chunks generated."
             )
 
-        # Create MongoDB document metadata.
         document_id = create_document({
             "filename": safe_filename,
             "file_type": extension.lstrip("."),
@@ -616,7 +635,6 @@ def upload_document(
             "status": "processing"
         })
 
-        # Save original document.
         stored_filename = (
             f"{document_id}_{safe_filename}"
         )
@@ -646,7 +664,6 @@ def upload_document(
                 "Failed to save document path in MongoDB."
             )
 
-        # Prepare chunk content and metadata.
         chunk_texts = [
             chunk["content"]
             for chunk in chunks
@@ -666,12 +683,10 @@ def upload_document(
 
             chunk_metadata.append(metadata)
 
-        # Generate embeddings.
         embeddings = generate_embeddings(
             chunk_texts
         )
 
-        # Store vectors in ChromaDB.
         vectors_attempted = True
 
         add_document_chunks(
@@ -682,7 +697,6 @@ def upload_document(
             chunk_metadata=chunk_metadata
         )
 
-        # Update document status.
         updated = update_document_status(
             document_id=document_id,
             status="completed",
@@ -708,7 +722,6 @@ def upload_document(
 
     except Exception as error:
 
-        # Roll back vector insertion if necessary.
         if document_id and vectors_attempted:
 
             try:
@@ -718,7 +731,6 @@ def upload_document(
                     "Unable to roll back document vectors."
                 )
 
-        # Mark failed processing in MongoDB.
         if document_id:
 
             try:
@@ -732,7 +744,6 @@ def upload_document(
                     "Unable to update failed document status."
                 )
 
-        # Remove the original file if it was saved.
         if saved_file_path and saved_file_path.exists():
 
             try:
@@ -854,16 +865,13 @@ def remove_document(document_id: str):
     else:
         stored_path = None
 
-    # Delete ChromaDB vectors.
     delete_document_vectors(
         document_id
     )
 
-    # Delete original document.
     if stored_path and stored_path.is_file():
         stored_path.unlink()
 
-    # Delete MongoDB metadata.
     deleted = delete_document(
         document_id
     )
@@ -928,7 +936,6 @@ def extract_exact_terms(question: str):
 
     terms = []
 
-    # Extract quoted phrases.
     for match in re.findall(
         r'["\']([^"\']{1,100})["\']',
         question
@@ -939,7 +946,6 @@ def extract_exact_terms(question: str):
         if phrase:
             terms.append(phrase)
 
-    # Extract identifiers containing digits.
     for token in tokenize_text(question):
 
         if len(token) >= 4 and any(
@@ -1039,10 +1045,6 @@ def retrieve_keyword_matches(
 ):
     """
     Retrieves document chunks using the existing lexical method.
-
-    Original document extraction is performed during retrieval.
-    This will be replaced by persistent BM25 indexing in the
-    subsequent retrieval optimisation phase.
     """
 
     documents = get_all_documents()
@@ -1182,15 +1184,8 @@ def retrieve_relevant_chunks(
     top_k: int = DEFAULT_TOP_K
 ):
     """
-    Combines ChromaDB semantic retrieval with the existing
-    exact and keyword-based retrieval.
-
-    Ranking:
-        1. Exact literal matches.
-        2. Lexical relevance.
-        3. Semantic similarity.
-
-    BM25 and RRF are not yet implemented here.
+    Combines ChromaDB semantic retrieval with exact and
+    keyword-based retrieval.
     """
 
     if top_k < 1:
@@ -1198,19 +1193,16 @@ def retrieve_relevant_chunks(
             "top_k must be greater than zero."
         )
 
-    # Generate query embedding.
     query_embedding = generate_query_embedding(
         question
     )
 
-    # Retrieve semantic matches.
     semantic_results = search_similar_chunks(
         query_embedding=query_embedding,
         top_k=top_k,
         document_id=document_id
     )
 
-    # Retrieve lexical matches.
     keyword_results = retrieve_keyword_matches(
         question=question,
         document_id=document_id,
@@ -1219,7 +1211,6 @@ def retrieve_relevant_chunks(
 
     merged = {}
 
-    # Add semantic retrieval results.
     for chunk in semantic_results:
 
         key = (
@@ -1237,7 +1228,6 @@ def retrieve_relevant_chunks(
 
         merged[key] = chunk
 
-    # Merge keyword results.
     for chunk in keyword_results:
 
         key = (
@@ -1300,7 +1290,6 @@ def retrieve_relevant_chunks(
 def build_rag_context(retrieved_chunks):
     """
     Combines retrieved chunks into one context string.
-
     Source information is retained for document references.
     """
 
@@ -1358,7 +1347,67 @@ Content:
 
 
 # ============================================================
-# 20. GENERATE RAG ANSWER USING COMMON LLM SERVICE
+# 20. CALCULATE DOCUMENT RAG TOKEN USAGE AND API COST
+# ============================================================
+
+def _calculate_rag_usage(llm_result: dict) -> dict:
+    """
+    Calculates token usage and estimated Gemini API cost.
+
+    Uses the same pricing configuration and calculation
+    as the existing AI Tutor chat service.
+    Ollama usage is tracked, but local inference has no
+    Gemini API cost.
+    """
+
+    input_tokens = llm_result.get("input_tokens", 0) or 0
+    output_tokens = llm_result.get("output_tokens", 0) or 0
+    thoughts_tokens = llm_result.get("thoughts_tokens", 0) or 0
+    tool_use_prompt_tokens = (
+        llm_result.get("tool_use_prompt_tokens", 0) or 0
+    )
+    total_tokens = llm_result.get("total_tokens", 0) or 0
+
+    provider = llm_result.get(
+        "provider",
+        settings.LLM_PROVIDER
+    )
+
+    # Gemini thinking tokens are included in billable output tokens.
+    billable_output_tokens = output_tokens + thoughts_tokens
+
+    if provider == "gemini":
+
+        input_cost = (
+            input_tokens
+            * settings.GEMINI_INPUT_PRICE_PER_MILLION
+        ) / 1_000_000
+
+        output_cost = (
+            billable_output_tokens
+            * settings.GEMINI_OUTPUT_PRICE_PER_MILLION
+        ) / 1_000_000
+
+    else:
+
+        input_cost = 0.0
+        output_cost = 0.0
+
+    return {
+        "model": llm_result["model"],
+        "input_tokens": input_tokens,
+        "output_tokens": output_tokens,
+        "thoughts_tokens": thoughts_tokens,
+        "tool_use_prompt_tokens": tool_use_prompt_tokens,
+        "total_tokens": total_tokens,
+        "input_cost_usd": round(input_cost, 8),
+        "output_cost_usd": round(output_cost, 8),
+        "total_cost_usd": round(input_cost + output_cost, 8),
+    }
+
+
+# ============================================================
+# 21. GENERATE RAG ANSWER USING COMMON LLM SERVICE
 # ============================================================
 
 def generate_rag_answer(
@@ -1367,7 +1416,6 @@ def generate_rag_answer(
 ):
     """
     Generates an answer using the common LLM service.
-
     The configured provider determines whether Gemini
     or Ollama generates the response.
     """
@@ -1399,7 +1447,6 @@ USER QUESTION:
 ANSWER:
 """
 
-    # Use common Gemini/Ollama generation service.
     llm_result = generate_response(
         prompt
     )
@@ -1416,39 +1463,51 @@ ANSWER:
 
 
 # ============================================================
-# 21. ASK QUESTION USING RAG
+# 22. ASK QUESTION USING RAG WITH MONGODB PERSISTENCE
 # ============================================================
 
 def ask_document_question(
     question: str,
+    user_id: str,
+    conversation_id: str = None,
     document_id: str = None,
     top_k: int = DEFAULT_TOP_K
 ):
     """
-    Executes the document-based question-answering workflow.
+    Executes document-based question answering.
 
-    Workflow:
-        1. Validate question and document.
-        2. Retrieve relevant chunks.
-        3. Build document context.
-        4. Generate answer using configured LLM.
-        5. Prepare source references.
-        6. Return RAG response.
+    MongoDB stores:
+        1. Document RAG conversations.
+        2. User questions.
+        3. Assistant answers.
+        4. Retrieved source references.
+        5. Message processing status.
+
+    ChromaDB continues to store document vectors.
     """
 
     if not question or not question.strip():
-
         raise ValueError(
             "Question cannot be empty."
         )
 
-    if top_k < 1:
+    if not user_id or not str(user_id).strip():
+        raise ValueError(
+            "User ID is required."
+        )
 
+    if top_k < 1:
         raise ValueError(
             "top_k must be greater than zero."
         )
 
-    # Validate selected document.
+    question = question.strip()
+    user_id = str(user_id).strip()
+
+    # --------------------------------------------------------
+    # STEP 1: Validate selected document
+    # --------------------------------------------------------
+
     if document_id:
 
         document = get_document_by_id(
@@ -1456,84 +1515,261 @@ def ask_document_question(
         )
 
         if not document:
-
             raise ValueError(
                 "Document not found."
             )
 
         if document.get("status") != "completed":
-
             raise ValueError(
                 "The selected document is not ready."
             )
 
-    # STEP 1: Retrieve relevant chunks.
-    retrieval_start = time.perf_counter()
+    # --------------------------------------------------------
+    # STEP 2: Find or create document RAG conversation
+    # --------------------------------------------------------
 
-    retrieved_chunks = retrieve_relevant_chunks(
-        question=question.strip(),
-        document_id=document_id,
-        top_k=top_k
-    )
+    if conversation_id:
 
-    retrieval_latency = round(
-        (time.perf_counter() - retrieval_start) * 1000,
-        2
-    )
-
-    if not retrieved_chunks:
-
-        raise ValueError(
-            "No relevant document content was found."
+        conversation = find_conversation_by_id(
+            conversation_id
         )
 
-    # STEP 2: Build RAG context.
-    context = build_rag_context(
-        retrieved_chunks
-    )
-
-    # STEP 3: Generate answer through common LLM service.
-    inference_start = time.perf_counter()
-
-    llm_result = generate_rag_answer(
-        question=question.strip(),
-        context=context
-    )
-
-    inference_latency = round(
-        (time.perf_counter() - inference_start) * 1000,
-        2
-    )
-
-    answer = llm_result["answer"]
-    model_name = llm_result["model"]
-
-    # STEP 4: Prepare source references.
-    sources = []
-
-    for chunk in retrieved_chunks:
-
-        sources.append(
-            RetrievedSource(
-                document_id=chunk["document_id"],
-                filename=chunk["filename"],
-                chunk_id=chunk["chunk_id"],
-                page_number=chunk.get("page_number"),
-                sheet_name=chunk.get("sheet_name"),
-                row_number=chunk.get("row_number"),
-                source_location=chunk.get("source_location"),
-                content=chunk["content"],
-                similarity_score=chunk.get("similarity_score")
+        if not conversation:
+            raise ValueError(
+                "Conversation not found."
             )
+
+        if str(conversation.get("user_id")) != user_id:
+            raise ValueError(
+                "You are not authorized to access this conversation."
+            )
+
+        if conversation.get(
+            "conversation_type",
+            "chat"
+        ) != "document_rag":
+
+            raise ValueError(
+                "The provided conversation is not a document RAG conversation."
+            )
+
+    else:
+
+        title = question[:60]
+
+        conversation_data = create_conversation_document(
+            user_id=user_id,
+            title=title,
+            conversation_type="document_rag"
         )
 
-    # STEP 5: Return existing RAG response schema.
-    return RAGQuestionResponse(
-        success=True,
-        question=question,
-        answer=answer,
-        retrieved_chunks=len(retrieved_chunks),
-        sources=sources,
-        model=model_name,
-        inference_latency_ms=inference_latency
+        conversation_id = create_conversation(
+            conversation_data
+        )
+
+    # --------------------------------------------------------
+    # STEP 3: Save user question before retrieval
+    # --------------------------------------------------------
+
+    user_message_data = create_message_document(
+        conversation_id=conversation_id,
+        user_id=user_id,
+        role="user",
+        content=question,
+        message_type="document_rag",
+        document_ids=(
+            [document_id]
+            if document_id
+            else []
+        ),
+        status="processing"
     )
+
+    user_message_id = create_message(
+        user_message_data
+    )
+
+    # --------------------------------------------------------
+    # STEP 4: Retrieve relevant document chunks
+    # --------------------------------------------------------
+
+    try:
+
+        retrieval_start = time.perf_counter()
+
+        retrieved_chunks = retrieve_relevant_chunks(
+            question=question,
+            document_id=document_id,
+            top_k=top_k
+        )
+
+        retrieval_latency = round(
+            (time.perf_counter() - retrieval_start) * 1000,
+            2
+        )
+
+        if not retrieved_chunks:
+            raise ValueError(
+                "No relevant document content was found."
+            )
+
+        # ----------------------------------------------------
+        # STEP 5: Build document context
+        # ----------------------------------------------------
+
+        context = build_rag_context(
+            retrieved_chunks
+        )
+
+        # ----------------------------------------------------
+        # STEP 6: Generate answer using common LLM service
+        # ----------------------------------------------------
+
+        inference_start = time.perf_counter()
+
+        llm_result = generate_rag_answer(
+            question=question,
+            context=context
+        )
+
+        inference_latency = round(
+            (time.perf_counter() - inference_start) * 1000,
+            2
+        )
+
+        answer = llm_result["answer"]
+        model_name = llm_result["model"]
+
+        # ----------------------------------------------------
+        # STEP 7: Calculate token usage and estimated API cost
+        # ----------------------------------------------------
+
+        usage = _calculate_rag_usage(
+            llm_result
+        )
+
+        # ----------------------------------------------------
+        # STEP 8: Prepare retrieved source references
+        # ----------------------------------------------------
+
+        sources = []
+
+        for chunk in retrieved_chunks:
+
+            sources.append(
+                RetrievedSource(
+                    document_id=chunk["document_id"],
+                    filename=chunk["filename"],
+                    chunk_id=chunk["chunk_id"],
+                    page_number=chunk.get("page_number"),
+                    sheet_name=chunk.get("sheet_name"),
+                    row_number=chunk.get("row_number"),
+                    source_location=chunk.get("source_location"),
+                    content=chunk["content"],
+                    similarity_score=chunk.get("similarity_score")
+                )
+            )
+
+        # ----------------------------------------------------
+        # STEP 9: Save assistant answer in MongoDB
+        # ----------------------------------------------------
+
+        source_documents = [
+            source.model_dump()
+            for source in sources
+        ]
+
+        assistant_message_data = create_message_document(
+            conversation_id=conversation_id,
+            user_id=user_id,
+            role="assistant",
+            content=answer,
+            message_type="document_rag",
+            document_ids=list({
+                chunk["document_id"]
+                for chunk in retrieved_chunks
+            }),
+            sources=source_documents,
+            status="completed"
+        )
+
+        create_message(
+            assistant_message_data
+        )
+
+        # Mark user question as completed.
+        update_message_status(
+            user_message_id,
+            "completed"
+        )
+
+        # ----------------------------------------------------
+        # STEP 10: Save token usage and estimated API cost
+        # ----------------------------------------------------
+
+        usage_document = create_usage_document(
+            user_id=user_id,
+            conversation_id=conversation_id,
+            model=usage["model"],
+            input_tokens=usage["input_tokens"],
+            output_tokens=usage["output_tokens"],
+            thoughts_tokens=usage["thoughts_tokens"],
+            tool_use_prompt_tokens=usage["tool_use_prompt_tokens"],
+            total_tokens=usage["total_tokens"],
+            input_cost_usd=usage["input_cost_usd"],
+            output_cost_usd=usage["output_cost_usd"],
+            total_cost_usd=usage["total_cost_usd"]
+        )
+
+        create_usage_record(
+            usage_document
+        )
+
+        # ----------------------------------------------------
+        # STEP 11: Update conversation timestamp
+        # ----------------------------------------------------
+
+        update_conversation(
+            conversation_id,
+            {
+                "updated_at": datetime.now(timezone.utc)
+            }
+        )
+
+        # ----------------------------------------------------
+        # STEP 12: Return RAG response
+        # ----------------------------------------------------
+
+        return RAGQuestionResponse(
+            success=True,
+            conversation_id=conversation_id,
+            question=question,
+            answer=answer,
+            retrieved_chunks=len(retrieved_chunks),
+            sources=sources,
+            model=model_name,
+            inference_latency_ms=inference_latency
+        )
+
+    except Exception as error:
+
+        # Preserve the user question and mark it as failed.
+        try:
+
+            update_message_status(
+                user_message_id,
+                "failed",
+                str(error)
+            )
+
+        except Exception:
+
+            logger.exception(
+                "Unable to update failed RAG message status."
+            )
+
+        logger.exception(
+            "Document RAG question processing failed."
+        )
+
+        raise

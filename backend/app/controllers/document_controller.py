@@ -5,7 +5,7 @@
 
 from pathlib import Path
 
-from fastapi import UploadFile, HTTPException
+from fastapi import UploadFile, HTTPException, status
 
 from app.core.config import settings
 
@@ -17,9 +17,15 @@ from app.services.document_service import (
     ask_document_question,
 )
 
+from app.services.document_conversation_service import (
+    get_document_rag_conversations,
+    get_document_rag_conversation_messages,
+)
+
 from app.schemas.document_schema import (
     DocumentUploadResponse,
     UploadedFileResult,
+    RAGQuestionRequest,
 )
 
 
@@ -53,14 +59,14 @@ async def upload_documents_controller(
     if not files:
 
         raise HTTPException(
-            status_code=400,
+            status_code=status.HTTP_400_BAD_REQUEST,
             detail="Please select at least one file."
         )
 
     if len(files) > MAX_FILES_PER_REQUEST:
 
         raise HTTPException(
-            status_code=400,
+            status_code=status.HTTP_400_BAD_REQUEST,
             detail=(
                 f"A maximum of {MAX_FILES_PER_REQUEST} "
                 "files can be uploaded in one request."
@@ -77,14 +83,12 @@ async def upload_documents_controller(
 
             try:
 
-                # Validate filename.
                 if not file.filename:
 
                     raise ValueError(
                         "Filename is required."
                     )
 
-                # Validate file extension.
                 extension = Path(
                     filename.replace("\\", "/")
                 ).suffix.lower()
@@ -96,7 +100,6 @@ async def upload_documents_controller(
                         "Allowed formats: PDF, DOCX, TXT, CSV and XLSX."
                     )
 
-                # Read at most one byte beyond the configured limit.
                 file_content = await file.read(
                     MAX_FILE_SIZE_BYTES + 1
                 )
@@ -114,7 +117,6 @@ async def upload_documents_controller(
                         f"{settings.MAX_UPLOAD_SIZE_MB} MB limit."
                     )
 
-                # Process the validated document.
                 result = upload_document(
                     file_content=file_content,
                     filename=filename
@@ -124,7 +126,6 @@ async def upload_documents_controller(
 
             except Exception as error:
 
-                # Record individual file failure.
                 results.append(
                     UploadedFileResult(
                         success=False,
@@ -142,13 +143,11 @@ async def upload_documents_controller(
 
     finally:
 
-        # Ensure all files are closed even if processing is interrupted.
         for file in files:
 
             if not file.file.closed:
                 await file.close()
 
-    # Calculate batch processing summary.
     successful_files = sum(
         1
         for result in results
@@ -194,16 +193,16 @@ def get_document_controller(document_id: str):
     except ValueError as error:
 
         raise HTTPException(
-            status_code=404,
+            status_code=status.HTTP_404_NOT_FOUND,
             detail=str(error)
-        )
+        ) from error
 
     except Exception as error:
 
         raise HTTPException(
-            status_code=500,
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail=str(error)
-        )
+        ) from error
 
 
 # ============================================================
@@ -222,9 +221,9 @@ def get_documents_controller():
     except Exception as error:
 
         raise HTTPException(
-            status_code=500,
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail=str(error)
-        )
+        ) from error
 
 
 # ============================================================
@@ -245,31 +244,35 @@ def delete_document_controller(document_id: str):
     except ValueError as error:
 
         raise HTTPException(
-            status_code=404,
+            status_code=status.HTTP_404_NOT_FOUND,
             detail=str(error)
-        )
+        ) from error
 
     except Exception as error:
 
         raise HTTPException(
-            status_code=500,
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail=str(error)
-        )
+        ) from error
 
 
 # ============================================================
-# 7. ASK QUESTIONS USING RAG
+# 7. ASK QUESTIONS USING DOCUMENT RAG
 # ============================================================
 
-def ask_document_question_controller(request):
+def ask_document_question_controller(
+    request: RAGQuestionRequest
+):
     """
-    Forwards the learner's question to the RAG service.
+    Forwards the learner's question to the document RAG service.
     """
 
     try:
 
         return ask_document_question(
             question=request.question,
+            user_id=request.user_id,
+            conversation_id=request.conversation_id,
             document_id=request.document_id,
             top_k=request.top_k
         )
@@ -277,13 +280,101 @@ def ask_document_question_controller(request):
     except ValueError as error:
 
         raise HTTPException(
-            status_code=400,
+            status_code=status.HTTP_400_BAD_REQUEST,
             detail=str(error)
-        )
+        ) from error
 
     except Exception as error:
 
         raise HTTPException(
-            status_code=500,
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail=str(error)
+        ) from error
+
+
+# ============================================================
+# 8. GET USER DOCUMENT RAG CONVERSATIONS
+# ============================================================
+
+def get_document_rag_conversations_controller(
+    user_id: str
+):
+    """
+    Retrieves all Document RAG conversations for a user.
+    """
+
+    try:
+
+        return get_document_rag_conversations(
+            user_id=user_id
         )
+
+    except ValueError as error:
+
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=str(error)
+        ) from error
+
+    except Exception as error:
+
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Unable to retrieve Document RAG conversations."
+        ) from error
+
+
+# ============================================================
+# 9. GET DOCUMENT RAG CONVERSATION MESSAGES
+# ============================================================
+
+def get_document_rag_messages_controller(
+    conversation_id: str,
+    user_id: str
+):
+    """
+    Retrieves messages belonging to a Document RAG conversation.
+    """
+
+    try:
+
+        return get_document_rag_conversation_messages(
+            conversation_id=conversation_id,
+            user_id=user_id
+        )
+
+    except ValueError as error:
+
+        message = str(error)
+
+        if message == "Conversation not found.":
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail=message
+            ) from error
+
+        if message == "Conversation does not belong to this user.":
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail=message
+            ) from error
+
+        if message == (
+            "The requested conversation is not a Document RAG conversation."
+        ):
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=message
+            ) from error
+
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=message
+        ) from error
+
+    except Exception as error:
+
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Unable to retrieve Document RAG conversation messages."
+        ) from error
