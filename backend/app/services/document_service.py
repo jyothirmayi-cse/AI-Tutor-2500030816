@@ -1965,6 +1965,25 @@ def generate_rag_answer(
     user prompt templates before sending it to the common LLM service.
     """
 
+    # The public course_id is the MongoDB ObjectId used for access
+    # checks and document retrieval. Prompt configurations use stable
+    # course keys (for example, "dsa"), so resolve the key separately.
+    course = course_repository.get_course(course_id)
+    prompt_course_id = course_id
+    if course:
+        configured_key = course.get("prompt_course_key")
+        if configured_key:
+            prompt_course_id = configured_key
+        else:
+            course_title = (course.get("title") or "").strip().casefold()
+            for key, config in __import__(
+                "app.prompts.course_prompt_configs",
+                fromlist=["COURSE_PROMPT_CONFIGS"]
+            ).COURSE_PROMPT_CONFIGS.items():
+                if (config.get("display_name") or "").strip().casefold() == course_title:
+                    prompt_course_id = key
+                    break
+
     prompt = build_course_prompt(
         question=question,
         prompt_mode=prompt_mode,
@@ -1973,7 +1992,7 @@ def generate_rag_answer(
         difficulty="beginner",
         user_role=user_role,
         reasoning_mode=reasoning_mode,
-        course_id=course_id,
+        course_id=prompt_course_id,
     )
 
     if response_format == "json":
