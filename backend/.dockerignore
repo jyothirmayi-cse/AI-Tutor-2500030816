@@ -1,0 +1,51 @@
+# Git and editor metadata
+.git/
+.gitignore
+.vscode/
+.idea/
+.DS_Store
+
+# Python bytecode and virtual environments
+__pycache__/
+**/__pycache__/
+*.py[cod]
+*$py.class
+.Python
+.venv/
+venv/
+env/
+
+# Test and development-only files
+tests/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+*.ipynb
+
+# Standalone demos and development utilities (not needed by the API)
+tokenization/
+transformerdemo/
+LLMDemo.py
+view_chroma.py
+notes.txt
+
+# Secrets and local environment configuration
+.env
+.env.*
+!.env.example
+
+# Downloaded models, vector stores and uploaded documents
+models/
+**/models/
+chroma_db/
+**/chroma_db/
+ragdocuments/
+**/ragdocuments/
+
+# Runtime uploads, temporary files and logs
+uploads/
+tmp/
+temp/
+*.log
