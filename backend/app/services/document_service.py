@@ -785,8 +785,23 @@ def upload_document(
         raise ValueError("Active uploader account not found.")
 
     if uploader.get("role") != "admin":
-        if uploader.get("role") != "instructor" or course.get("instructor_id") != uploaded_by:
-            raise ValueError("Instructors can upload materials only to their assigned courses.")
+        assigned_instructor_ids = {
+            str(instructor_id)
+            for instructor_id in course.get("instructor_ids", [])
+        }
+
+        # Keep compatibility with courses created before multi-instructor support.
+        legacy_instructor_id = course.get("instructor_id")
+        if legacy_instructor_id:
+            assigned_instructor_ids.add(str(legacy_instructor_id))
+
+        if (
+            uploader.get("role") != "instructor"
+            or str(uploaded_by) not in assigned_instructor_ids
+        ):
+            raise ValueError(
+                "Instructors can upload materials only to their assigned courses."
+            )
 
     document_id = None
     saved_file_path = None
