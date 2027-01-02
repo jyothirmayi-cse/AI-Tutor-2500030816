@@ -4,7 +4,6 @@ from fastapi import APIRouter, UploadFile, File, Query, Depends, Form, HTTPExcep
 
 from app.core.security import get_current_admin, get_current_user
 from app.schemas.document_schema import RAGQuestionRequest
-from app.services.rag_sync_service import (\n    RAGIndexConflict,\n    audit_rag_indexing,\n    reindex_rag_document,\n    reconcile_rag_documents,\n)
 from app.controllers.document_controller import (
     upload_documents_controller,
     get_document_controller,
@@ -16,59 +15,6 @@ from app.controllers.document_controller import (
 )
 
 router = APIRouter(prefix="/documents")
-
-
-@router.get(
-    "/admin/indexing/audit",
-    summary="Audit RAG document indexing",
-    description="Administrator-only, read-only audit of retained source files and exact expected ChromaDB chunk IDs. Supports pagination and status filtering.",
-    tags=["Admin - RAG Indexing"],
-)
-def audit_document_indexing(
-    limit: int = Query(default=100, ge=1, le=500),
-    offset: int = Query(default=0, ge=0),
-    status_filter: str | None = Query(default=None, alias="status"),
-    current_user=Depends(get_current_admin),
-):
-    try:
-        return audit_rag_indexing(limit=limit, offset=offset, status_filter=status_filter)
-    except ValueError as error:
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(error)) from error
-
-
-@router.post(
-    "/admin/indexing/reconcile",
-    summary="Preview or clean orphaned RAG data",
-    description="Administrator-only reconciliation. Defaults to dry-run; set dry_run=false to delete orphaned ChromaDB chunks and unreferenced retained files.",
-    tags=["Admin - RAG Indexing"],
-)
-def reconcile_document_indexing(
-    dry_run: bool = Query(default=True),
-    current_user=Depends(get_current_admin),
-):
-    try:
-        return reconcile_rag_documents(dry_run=dry_run)
-    except ValueError as error:
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(error)) from error
-    except Exception as error:
-        raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail="RAG reconciliation failed. Check backend logs.") from error
-
-
-@router.post(
-    "/admin/indexing/{document_id}/reindex",
-    summary="Rebuild a document's RAG index",
-    description="Administrator-only recovery operation. Re-extracts the retained source file, regenerates embeddings and upserts stable ChromaDB chunk IDs. Concurrent processing of the same document is rejected.",
-    tags=["Admin - RAG Indexing"],
-)
-def reindex_document(document_id: str, current_user=Depends(get_current_admin)):
-    try:
-        return reindex_rag_document(document_id)
-    except ValueError as error:
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(error)) from error
-    except RuntimeError as error:
-        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(error)) from error
-    except Exception as error:
-        raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail="Document reindexing failed. Check backend logs and document error_message.") from error
 
 
 @router.post("/upload", summary="Upload and process documents", description="Upload supported PDF, DOCX, TXT, CSV or XLSX files. The backend extracts text, creates chunks, generates embeddings and stores them for course-scoped RAG. Admins and instructors assigned to the course can upload.",
