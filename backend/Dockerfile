@@ -7,9 +7,9 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 
 WORKDIR /app
 
-# Install OS packages required by Python dependencies.
+# Install OS packages required by Python dependencies and scanned-PDF OCR.
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends build-essential libgomp1 \
+    && apt-get install -y --no-install-recommends build-essential libgomp1 tesseract-ocr \
     && rm -rf /var/lib/apt/lists/*
 
 # Install Python dependencies first for better layer caching.
