@@ -11,8 +11,8 @@ router = APIRouter(prefix="/auth")
     "/register",
     response_model=UserResponse,
     status_code=status.HTTP_201_CREATED,
-    summary="Register a learner account",
-    description="Public endpoint. Creates a learner account only; the role is assigned by the server. Instructor and administrator accounts must be created by an administrator.",
+    summary="Register an account",
+    description="Public endpoint. Creates a learner, instructor or administrator account according to the requested role. Public administrator registration is enabled.",
     tags=["Public - Registration"],
 )
 def register_user(user_data: UserRegisterRequest):

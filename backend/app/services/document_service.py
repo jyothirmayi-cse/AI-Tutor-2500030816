@@ -785,7 +785,7 @@ def upload_document(
         raise ValueError("Active uploader account not found.")
 
     if uploader.get("role") != "admin":
-        if uploader.get("role") != "instructor" or (uploaded_by not in {str(x) for x in (course.get("instructor_ids") or [])} and str(course.get("instructor_id", "")) != uploaded_by):
+        if uploader.get("role") != "instructor" or course.get("instructor_id") != uploaded_by:
             raise ValueError("Instructors can upload materials only to their assigned courses.")
 
     document_id = None
@@ -991,7 +991,7 @@ def get_manageable_document_ids(current_user: dict) -> set[str]:
         course["course_id"]
         for course in course_repository.list_courses()
         if course.get("is_active", True)
-        and (user_id in {str(x) for x in (course.get("instructor_ids") or [])} or str(course.get("instructor_id", "")) == user_id)
+        and str(course.get("instructor_id", "")) == user_id
     }
     return {
         item["document_id"] for item in documents

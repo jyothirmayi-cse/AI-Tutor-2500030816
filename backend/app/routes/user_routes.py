@@ -3,6 +3,7 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from app.core.security import get_current_admin, get_current_user
 from app.schemas.user_schema import (
     InstructorCreateRequest,
+    UserRegisterRequest,
     UserResponse,
     UserUpdateRequest,
     UserStatusRequest
@@ -28,6 +29,21 @@ def create_instructor(
     except ValueError as error:
         raise HTTPException(status_code=409, detail=str(error)) from error
 
+
+
+@router.post(
+    "/learners",
+    response_model=UserResponse,
+    status_code=status.HTTP_201_CREATED,
+    summary="Create learner account (admin)",
+    description="Creates an active learner account. Admin access is required.",
+    tags=["Admin - User Management"],
+)
+def create_learner(user_data: UserRegisterRequest, _admin=Depends(get_current_admin)):
+    try:
+        return user_service.create_learner(user_data)
+    except ValueError as error:
+        raise HTTPException(status_code=409, detail=str(error)) from error
 
 @router.get("/me", response_model=UserResponse, summary="Get current user", description="Returns the profile associated with the supplied Bearer access token.",
     tags=["Shared - Account"])
