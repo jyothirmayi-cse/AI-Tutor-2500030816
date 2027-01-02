@@ -1,26 +1,27 @@
-from typing import Optional, Any
+from typing import Optional, Any, Literal
 from pydantic import BaseModel, Field
 
 
 class ChatRequest(BaseModel):
     user_id: str
     conversation_id: Optional[str] = None
-    question: str = Field(..., min_length=1)
-    course_id: str = Field(..., min_length=1, max_length=100, description="ID of an active registered course. Admins can access all courses, instructors only their assigned courses and learners only courses in which they are enrolled.")
+    question: str = Field(..., min_length=1, description="Question for the AI Tutor. Example: Explain binary search in Java and analyse its time complexity.", examples=["Explain binary search in Java and analyse its time complexity."])
+    course_id: str = Field(..., min_length=1, max_length=100, description="ID of an active registered course. Admins can access all courses, instructors only their assigned courses and learners only courses in which they are enrolled.", examples=["DSA"])
     enable_llm_judge: bool = Field(
         default=False,
-        description="Optionally request a second-model quality review. Instructor verification is still required."
+        description="Set true to request an advisory second-model quality review. This does not replace instructor verification.",
+        examples=[False, True],
     )
-    reasoning_mode: bool = Field(default=False, description="Request concise visible solution steps without hidden chain-of-thought.")
-    response_format: str = Field(
+    reasoning_mode: bool = Field(default=False, description="Set true to request concise visible solution steps. Hidden chain-of-thought is never returned.", examples=[False, True])
+    response_format: Literal["text", "json"] = Field(
         default="text",
-        pattern="^(text|json)$",
-        description="Request a normal text answer or a validated structured JSON tutor answer."
+        description="Choose text for a readable tutor answer or json for a validated structured JSON answer. The answer field remains a JSON string; clients should render Markdown when displaying text responses.",
+        examples=["text", "json"],
     )
-    prompt_mode: str = Field(
+    prompt_mode: Literal["zero_shot", "one_shot", "few_shot"] = Field(
         default="zero_shot",
-        pattern="^(zero_shot|one_shot|few_shot)$",
-        description="Use zero_shot for no examples, one_shot for one example or few_shot for multiple course examples."
+        description="zero_shot: no inserted examples; one_shot: one course-matched example; few_shot: multiple course-matched examples.",
+        examples=["zero_shot", "one_shot", "few_shot"],
     )
 
 

@@ -1,5 +1,5 @@
 
-from typing import Optional, Any
+from typing import Optional, Any, Literal
 
 from pydantic import BaseModel, Field
 
@@ -74,15 +74,15 @@ class RAGQuestionRequest(BaseModel):
         description="Number of relevant chunks to retrieve (1–10)."
     )
 
-    prompt_mode: str = Field(
+    prompt_mode: Literal["zero_shot", "one_shot", "few_shot"] = Field(
         default="zero_shot",
-        pattern="^(zero_shot|one_shot|few_shot)$",
-        description="Use zero_shot, one_shot or few_shot after retrieving course context."
+        description="zero_shot: no inserted examples; one_shot: one course-matched example; few_shot: multiple course-matched examples.",
+        examples=["zero_shot", "one_shot", "few_shot"],
     )
 
-    reasoning_mode: bool = Field(default=False, description="true requests concise visible solution steps; false uses the standard answer format.")
-    response_format: str = Field(default="text", pattern="^(text|json)$", description="text returns a normal tutor response; json returns validated structured JSON.")
-    enable_llm_judge: bool = Field(default=False, description="true requests an advisory second-model review; false skips this additional review.")
+    reasoning_mode: bool = Field(default=False, description="Set true to request concise visible solution steps. Hidden chain-of-thought is never returned.", examples=[False, True])
+    response_format: Literal["text", "json"] = Field(default="text", description="text returns a normal tutor response; json returns validated structured JSON. The answer field is still a JSON string and clients should render Markdown when displaying text.", examples=["text", "json"])
+    enable_llm_judge: bool = Field(default=False, description="Set true to request an advisory second-model review; instructor verification remains required.", examples=[False, True])
 
 
 class RetrievedSource(BaseModel):

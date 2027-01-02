@@ -101,3 +101,150 @@ def reconcile_rag_documents(batch_size: int = 1000) -> dict[str, int]:
         result["orphaned_files_deleted"],
     )
     return result
+
+
+
+def audit_rag_indexing() -> dict:
+    """Compare MongoDB document metadata and source files with ChromaDB index counts."""
+    documents = list(documents_collection.find({}))
+    collection = get_document_collection()
+    issues = []
+    audited = 0
+
+    for document in documents:
+        document_id = str(document["_id"])
+        audited += 1
+        relative_path = document.get("file_path")
+        file_exists = False
+        if relative_path:
+            source_path = (BACKEND_DIR / relative_path).resolve()
+            file_exists = (
+                source_path.is_relative_to(RAG_DOCUMENTS_DIR.resolve())
+                and source_path.is_file()
+            )
+
+        indexed = collection.get(
+            where={"document_id": document_id},
+            include=[],
+        )
+        indexed_count = len(indexed.get("ids") or [])
+        expected_count = int(document.get("total_chunks") or 0)
+        status_value = document.get("status", "unknown")
+        reasons = []
+        if not file_exists:
+            reasons.append("source_file_missing")
+        if status_value != "completed":
+            reasons.append(f"status_{status_value}")
+        if indexed_count != expected_count:
+            reasons.append("chunk_count_mismatch")
+        if reasons:
+            issues.append({
+                "document_id": document_id,
+                "filename": document.get("filename"),
+                "status": status_value,
+                "expected_chunks": expected_count,
+                "indexed_chunks": indexed_count,
+                "source_file_exists": file_exists,
+                "issues": reasons,
+            })
+
+    return {
+        "success": True,
+        "documents_audited": audited,
+        "documents_with_issues": len(issues),
+        "issues": issues,
+        "note": "Audit is read-only. Use the reindex endpoint for recoverable documents with an intact source file.",
+    }
+
+
+def reindex_rag_document(document_id: str) -> dict:
+    """Rebuild one document's vectors from its retained source file, idempotently."""
+    from app.services.document_service import extract_document_units, create_text_chunks
+    from app.integrations.embedding_integration import generate_embeddings
+    from app.integrations.chroma_integration import add_document_chunks
+
+    document = documents_collection.find_one({"_id": __import__("bson").ObjectId(document_id)})
+    if not document:
+        raise ValueError("Document not found.")
+
+    relative_path = document.get("file_path")
+    if not relative_path:
+        raise ValueError("The original source file path is not available; this document cannot be reindexed.")
+
+    source_path = (BACKEND_DIR / relative_path).resolve()
+    if not source_path.is_relative_to(RAG_DOCUMENTS_DIR.resolve()) or not source_path.is_file():
+        raise ValueError("The original source file is missing or its stored path is invalid.")
+
+    update = documents_collection.update_one(
+        {"_id": document["_id"]},
+        {"$set": {"status": "processing", "updated_at": __import__("datetime").datetime.now(__import__("datetime").timezone.utc)}},
+    )
+    if update.matched_count == 0:
+        raise RuntimeError("Unable to mark document for reindexing.")
+
+    try:
+        file_content = source_path.read_bytes()
+        filename = document.get("filename") or source_path.name
+        file_type = (document.get("file_type") or source_path.suffix.lstrip(".")).lower()
+        units, total_pages = extract_document_units(file_content, filename)
+        chunks = create_text_chunks(units, file_type)
+        if not chunks:
+            raise ValueError("No readable chunks were generated from the source file.")
+
+        texts = [chunk["content"] for chunk in chunks]
+        metadata = []
+        for chunk in chunks:
+            item = dict(chunk.get("metadata") or {})
+            item.update({
+                "file_type": file_type,
+                "course_id": document.get("course_id"),
+                "uploaded_by": document.get("uploaded_by"),
+            })
+            metadata.append(item)
+
+        embeddings = generate_embeddings(texts)
+        add_document_chunks(
+            document_id=document_id,
+            filename=filename,
+            chunks=texts,
+            embeddings=embeddings,
+            chunk_metadata=metadata,
+        )
+
+        collection = get_document_collection()
+        current = collection.get(where={"document_id": document_id}, include=[])
+        current_ids = current.get("ids") or []
+        expected_ids = {f"{document_id}_{index}" for index in range(len(texts))}
+        stale_ids = [chunk_id for chunk_id in current_ids if chunk_id not in expected_ids]
+        if stale_ids:
+            collection.delete(ids=stale_ids)
+
+        documents_collection.update_one(
+            {"_id": document["_id"]},
+            {"$set": {
+                "status": "completed",
+                "total_chunks": len(texts),
+                "total_pages": total_pages,
+                "updated_at": __import__("datetime").datetime.now(__import__("datetime").timezone.utc),
+                "error_message": None,
+            }},
+        )
+        return {
+            "success": True,
+            "document_id": document_id,
+            "filename": filename,
+            "total_chunks": len(texts),
+            "total_pages": total_pages,
+            "message": "Document index rebuilt successfully.",
+        }
+    except Exception as error:
+        documents_collection.update_one(
+            {"_id": document["_id"]},
+            {"$set": {
+                "status": "failed",
+                "error_message": str(error)[:1000],
+                "updated_at": __import__("datetime").datetime.now(__import__("datetime").timezone.utc),
+            }},
+        )
+        logger.exception("RAG reindex failed for document %s", document_id)
+        raise

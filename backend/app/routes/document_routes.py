@@ -4,6 +4,7 @@ from fastapi import APIRouter, UploadFile, File, Query, Depends, Form, HTTPExcep
 
 from app.core.security import get_current_admin, get_current_user
 from app.schemas.document_schema import RAGQuestionRequest
+from app.services.rag_sync_service import audit_rag_indexing, reindex_rag_document
 from app.controllers.document_controller import (
     upload_documents_controller,
     get_document_controller,
@@ -15,6 +16,32 @@ from app.controllers.document_controller import (
 )
 
 router = APIRouter(prefix="/documents")
+
+
+
+@router.get(
+    "/admin/indexing/audit",
+    summary="Audit RAG document indexing",
+    description="Administrator-only, read-only comparison of MongoDB document metadata, retained source files and ChromaDB chunk counts.",
+    tags=["Admin - RAG Indexing"],
+)
+def audit_document_indexing(current_user=Depends(get_current_admin)):
+    return audit_rag_indexing()
+
+
+@router.post(
+    "/admin/indexing/{document_id}/reindex",
+    summary="Rebuild a document's RAG index",
+    description="Administrator-only recovery operation. Re-extracts the retained source file, regenerates embeddings and upserts stable ChromaDB chunk IDs. Documents without an intact retained source file cannot be recovered.",
+    tags=["Admin - RAG Indexing"],
+)
+def reindex_document(document_id: str, current_user=Depends(get_current_admin)):
+    try:
+        return reindex_rag_document(document_id)
+    except ValueError as error:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(error)) from error
+    except Exception as error:
+        raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail="Document reindexing failed. Check backend logs and document error_message.") from error
 
 
 @router.post("/upload", summary="Upload and process documents", description="Upload supported PDF, DOCX, TXT, CSV or XLSX files. The backend extracts text, creates chunks, generates embeddings and stores them for course-scoped RAG. Admins and instructors assigned to the course can upload.",
