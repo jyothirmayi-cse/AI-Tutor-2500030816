@@ -31,6 +31,29 @@ app = FastAPI(
     title=settings.APP_NAME,
     description="AI Tutor - Generative AI and AI Platform Engineering PBL Project",
     version=settings.APP_VERSION,
+    openapi_tags=[
+        {"name": "Public - Authentication"},
+        {"name": "Public - Registration"},
+        {"name": "Admin - User Management"},
+        {"name": "Admin - Course Management"},
+        {"name": "Instructor - Course Management"},
+        {"name": "Learner - Courses"},
+        {"name": "Shared - Courses"},
+        {"name": "Learner - AI Tutor"},
+        {"name": "Shared - AI Tutor"},
+        {"name": "Instructor - Documents and RAG"},
+        {"name": "Learner - Documents and RAG"},
+        {"name": "Admin - RAG Evaluation"},
+        {"name": "Instructor - Quiz Management"},
+        {"name": "Shared - Quiz Access"},
+        {"name": "Learner - Quizzes"},
+        {"name": "Shared - Account"},
+        {"name": "Shared - Usage"},
+        {"name": "Admin - Usage Analytics"},
+        {"name": "Public - Tokenization"},
+        {"name": "Public - Transformer"},
+        {"name": "System - Health"}
+    ],
 )
 
 app.include_router(health_routes.router)

@@ -12,7 +12,7 @@ from app.controllers.usage_controller import (
 )
 from app.schemas.usage_schema import UsageRecordResponse, UsageSummaryResponse
 
-router = APIRouter(prefix="/usage", tags=["Usage Analytics"])
+router = APIRouter(prefix="/usage")
 
 
 def _check_user_access(user_id: str, current_user):

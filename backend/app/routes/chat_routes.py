@@ -7,7 +7,7 @@ from app.schemas.chat_schema import ChatRequest, ChatResponse, ToolExecutionRequ
 from app.services.prompt_quality_service import execute_tutor_tool
 from app.controllers.chat_controller import chat_controller
 
-router = APIRouter(prefix="/chat", tags=["AI Tutor Chat"])
+router = APIRouter(prefix="/chat")
 
 
 @router.get(

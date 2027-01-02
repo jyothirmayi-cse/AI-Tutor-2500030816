@@ -6,7 +6,7 @@ from app.schemas.quiz_schema import (
 )
 from app.services import quiz_service
 
-router = APIRouter(prefix="/quizzes", tags=["Quiz Retrieval and Assessment"])
+router = APIRouter(prefix="/quizzes")
 
 
 def _handle_error(error: Exception):

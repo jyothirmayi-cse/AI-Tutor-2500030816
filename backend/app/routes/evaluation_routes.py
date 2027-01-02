@@ -7,7 +7,7 @@ from app.controllers.evaluation_controller import (
     get_evaluation_chunks_controller
 )
 
-router = APIRouter(prefix="/evaluation", tags=["RAG Evaluation"])
+router = APIRouter(prefix="/evaluation")
 
 
 @router.get(

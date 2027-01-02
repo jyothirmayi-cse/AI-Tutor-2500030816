@@ -3,7 +3,7 @@ from fastapi import APIRouter
 from app.schemas.user_schema import UserLoginRequest, UserLoginResponse
 from app.controllers.auth_controller import login_user_controller
 
-router = APIRouter(prefix="/auth", tags=["Authentication"])
+router = APIRouter(prefix="/auth")
 
 
 @router.post(

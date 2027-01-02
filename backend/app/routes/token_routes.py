@@ -9,8 +9,7 @@ from app.controllers.token_controller import (
 )
 
 router = APIRouter(
-    prefix="/tokenization",
-    tags=["Tokenization"]
+    prefix="/tokenization"
 )
 
 

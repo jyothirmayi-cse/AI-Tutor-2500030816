@@ -71,8 +71,6 @@ DATABASE_NAME=ai_tutor_db
 GEMINI_API_KEY=your_gemini_api_key
 GEMINI_MODEL=your_configured_gemini_model
 
-# Required only when creating admin/instructor accounts through POST /users/register
-PRIVILEGED_REGISTRATION_SECRET=replace_with_a_random_secret_at_least_32_characters
 
 # LLM provider fallback: Gemini -> Groq -> Ollama
 LLM_PROVIDER=gemini
@@ -125,10 +123,10 @@ The `POST /users/register` request schema includes role choices `learner`, `inst
 
 1. Open `http://127.0.0.1:2027/docs`.
 2. Expand `POST /users/register` and select the required role and gender in the request body.
-3. For learner registration, submit normally. For instructor or admin registration, configure PRIVILEGED_REGISTRATION_SECRET in backend .env and supply the matching X-Privileged-Registration-Secret header in Swagger. Never put this secret in frontend code.
+3. Submit the request normally. The API accepts learner, instructor or admin as the requested role without a registration secret. Warning: public admin registration allows anyone to create an administrator account; use only in a trusted, controlled environment.
 4. Submit the request and sign in using the created account.
 
-The public React registration page continues to submit `role: "learner"` only.
+The public React registration page continues to submit `role: "learner"` only; role selection is available through the backend API request body.
 
 ## External services
 

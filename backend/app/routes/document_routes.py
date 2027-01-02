@@ -14,7 +14,7 @@ from app.controllers.document_controller import (
     get_document_rag_messages_controller,
 )
 
-router = APIRouter(prefix="/documents", tags=["Documents and RAG"])
+router = APIRouter(prefix="/documents")
 
 
 @router.post("/upload", summary="Upload and process documents", description="Upload supported PDF, DOCX, TXT, CSV or XLSX files. The backend extracts text, creates chunks, generates embeddings and stores them for RAG. Admin access is required.")

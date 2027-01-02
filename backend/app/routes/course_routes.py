@@ -4,7 +4,7 @@ from app.core.security import get_current_admin, get_current_user
 from app.schemas.course_schema import CourseCreateRequest, CourseUpdateRequest
 from app.services import course_service
 
-router = APIRouter(prefix="/courses", tags=["Courses"])
+router = APIRouter(prefix="/courses")
 
 
 @router.post("/", status_code=status.HTTP_201_CREATED, summary="Create course (admin)")

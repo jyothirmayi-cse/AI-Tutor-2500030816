@@ -1,9 +1,6 @@
-import hmac
-
-from fastapi import APIRouter, Depends, Header, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, status
 
 from app.core.security import get_current_admin, get_current_user
-from app.core.config import settings
 from app.schemas.user_schema import (
     UserRegisterRequest,
     InstructorCreateRequest,
@@ -13,7 +10,7 @@ from app.schemas.user_schema import (
 )
 from app.services import user_service
 
-router = APIRouter(prefix="/users", tags=["Users"])
+router = APIRouter(prefix="/users")
 
 
 @router.post(
@@ -22,25 +19,9 @@ router = APIRouter(prefix="/users", tags=["Users"])
     status_code=status.HTTP_201_CREATED,
     summary="Register a user", description="Register a learner, instructor or admin."
 )
-def register_user(
-    user_data: UserRegisterRequest,
-    privileged_registration_secret: str | None = Header(default=None, alias="X-Privileged-Registration-Secret"),
-):
+def register_user(user_data: UserRegisterRequest):
+    """Public registration for learner, instructor and admin roles."""
     try:
-        if user_data.role != "learner":
-            configured_secret = settings.PRIVILEGED_REGISTRATION_SECRET
-            if len(configured_secret) < 32:
-                raise HTTPException(
-                    status_code=status.HTTP_403_FORBIDDEN,
-                    detail="Privileged registration is not configured. Ask an administrator to create this account.",
-                )
-            if not privileged_registration_secret or not hmac.compare_digest(
-                privileged_registration_secret, configured_secret
-            ):
-                raise HTTPException(
-                    status_code=status.HTTP_403_FORBIDDEN,
-                    detail="A valid privileged registration secret is required.",
-                )
         return user_service.register_user(user_data)
     except ValueError as error:
         raise HTTPException(status_code=409, detail=str(error)) from error
@@ -51,7 +32,7 @@ def register_user(
     response_model=UserResponse,
     status_code=status.HTTP_201_CREATED,
     summary="Create instructor account (admin)",
-    description="Creates an active instructor account. Admin access is required; public registration remains learner-only.",
+    description="Creates an active instructor account. Admin access is required. Public registration also accepts instructor and admin roles.",
 )
 def create_instructor(
     user_data: InstructorCreateRequest,

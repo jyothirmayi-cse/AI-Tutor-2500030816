@@ -28,7 +28,6 @@ logger = logging.getLogger(__name__)
 
 router = APIRouter(
     prefix="/transformer",
-    tags=["Transformer"],
 )
 
 
