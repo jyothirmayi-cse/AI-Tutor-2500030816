@@ -4,7 +4,7 @@ from fastapi import APIRouter, UploadFile, File, Query, Depends, Form, HTTPExcep
 
 from app.core.security import get_current_admin, get_current_user
 from app.schemas.document_schema import RAGQuestionRequest
-from app.services.rag_sync_service import audit_rag_indexing, reindex_rag_document, reconcile_rag_documents
+from app.services.rag_sync_service import (\n    RAGIndexConflict,\n    audit_rag_indexing,\n    reindex_rag_document,\n    reconcile_rag_documents,\n)
 from app.controllers.document_controller import (
     upload_documents_controller,
     get_document_controller,

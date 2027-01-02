@@ -15,6 +15,10 @@ RAG_DOCUMENTS_DIR = (BACKEND_DIR / settings.RAG_DOCUMENTS_DIR).resolve()
 logger = logging.getLogger(__name__)
 
 
+class RAGIndexConflict(RuntimeError):
+    """Raised when another operation already owns a document index."""
+
+
 def _safe_source_path(relative_path: str | None) -> Path | None:
     """Resolve a retained source file while preventing paths outside RAG storage."""
     if not relative_path:
@@ -192,7 +196,7 @@ def reindex_rag_document(document_id: str) -> dict:
         {"$set": {"status": "reindexing", "updated_at": now}},
     )
     if claimed.modified_count != 1:
-        raise RuntimeError("Document is already being processed or deleted. Retry after its current operation finishes.")
+        raise RAGIndexConflict("Document is already being processed or deleted. Retry after its current operation finishes.")
 
     try:
         file_content = source_path.read_bytes()
