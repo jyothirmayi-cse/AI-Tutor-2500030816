@@ -24,7 +24,13 @@ def chat_controller(chat_data: ChatRequest, current_user: dict):
             detail=str(error),
         ) from error
 
-    except PermissionError as error:\n        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=str(error)) from error\n\n    except RuntimeError as error:
+    except PermissionError as error:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail=str(error),
+        ) from error
+
+    except RuntimeError as error:
         logger.error(
             "Chat processing failed: %s",
             str(error),
