@@ -138,7 +138,6 @@ def detect_prompt_injection(text: str) -> list[str]:
     ]
 
 
-
 def judge_answer(question: str, answer: str) -> dict[str, Any]:
     """Run an optional LLM rubric review; this is advisory, not grading."""
     from app.services.llm_service import generate_response
@@ -147,8 +146,9 @@ def judge_answer(question: str, answer: str) -> dict[str, Any]:
 Act as a cautious reviewer of an AI Tutor answer.
 Evaluate correctness, relevance, clarity and example quality.
 Do not assume an answer is correct merely because it sounds confident.
-Return only JSON with:
-score (integer 1 to 5), strengths (string), improvements (string).
+Return one JSON object and no Markdown or surrounding commentary:
+{{"score": 1, "strengths": "brief text", "improvements": "brief text"}}
+The score must be an integer from 1 to 5. Both feedback fields must be strings.
 A human instructor must make the final judgement.
 
 QUESTION:
@@ -158,23 +158,42 @@ ANSWER:
 {answer}
 """
     result = generate_response(prompt)
+    raw_review = result.get("answer", "") if isinstance(result, dict) else ""
+    if not isinstance(raw_review, str) or not raw_review.strip():
+        raise ValueError("LLM judge returned an empty review.")
+
+    candidate = raw_review.strip()
+    if candidate.startswith("```"):
+        candidate = candidate.split("\n", 1)[-1].rsplit("```", 1)[0].strip()
+
     try:
-        payload = json.loads(result.get("answer", ""))
-        score = int(payload["score"])
-        if score < 1 or score > 5:
-            raise ValueError("Judge score must be between 1 and 5.")
-        if not isinstance(payload.get("strengths"), str) or not isinstance(payload.get("improvements"), str):
+        # Accept a JSON object even if the provider adds a short preamble or
+        # trailing text. Do not silently accept malformed or non-object data.
+        start = candidate.find("{")
+        if start < 0:
+            raise json.JSONDecodeError("No JSON object found", candidate, 0)
+        payload, _ = json.JSONDecoder().raw_decode(candidate[start:])
+        if not isinstance(payload, dict):
+            raise ValueError("Judge review must be a JSON object.")
+
+        score = payload.get("score")
+        strengths = payload.get("strengths")
+        improvements = payload.get("improvements")
+        if not isinstance(score, int) or isinstance(score, bool) or not 1 <= score <= 5:
+            raise ValueError("Judge score must be an integer between 1 and 5.")
+        if not isinstance(strengths, str) or not isinstance(improvements, str):
             raise ValueError("Judge feedback fields must be strings.")
-    except (json.JSONDecodeError, KeyError, TypeError, ValueError) as error:
-        raise ValueError("LLM judge returned an invalid review.") from error
+    except (json.JSONDecodeError, TypeError, ValueError) as error:
+        raise ValueError(f"LLM judge returned an invalid review: {error}") from error
 
     return {
         "score": score,
-        "strengths": payload["strengths"],
-        "improvements": payload["improvements"],
+        "strengths": strengths,
+        "improvements": improvements,
         "review_required": True,
         "review_type": "advisory_llm_judge",
     }
+
 
 def execute_tutor_tool(tool_name: str, arguments: dict[str, Any], current_user: dict) -> dict[str, Any]:
     """Execute one allowlisted tool using authenticated user permissions."""
