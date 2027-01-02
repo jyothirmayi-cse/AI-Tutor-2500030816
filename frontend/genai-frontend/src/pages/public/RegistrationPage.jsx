@@ -12,7 +12,7 @@ function RegistrationPage() {
     setLoading(true)
     const form = new FormData(event.currentTarget)
     try {
-      await apiRequest('/users/register', {
+      await apiRequest('/auth/register', {
         method: 'POST',
         body: JSON.stringify({
           full_name: String(form.get('full_name')).trim(),
@@ -22,7 +22,6 @@ function RegistrationPage() {
           username: String(form.get('username')).trim(),
           password: form.get('password'),
           contact_number: String(form.get('contact_number') || '').trim(),
-          role: 'learner',
         }),
       })
       window.location.assign('/login?registered=1')

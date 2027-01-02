@@ -9,6 +9,8 @@ from datetime import datetime, timezone
 
 from app.core.config import settings
 
+from app.services import course_service
+
 from app.repositories import (
     user_repository,
     conversation_repository,
@@ -211,7 +213,7 @@ def _calculate_usage(llm_result: dict) -> dict:
 # 6. PROCESS AI TUTOR CHAT REQUEST
 # ============================================================
 
-def process_chat(chat_data):
+def process_chat(chat_data, current_user: dict):
     """
     Processes an AI Tutor chat request.
 
@@ -229,11 +231,15 @@ def process_chat(chat_data):
     """
 
     # --------------------------------------------------------
-    # STEP 1: Validate the user
+    # STEP 1: Validate authenticated identity and course access
     # --------------------------------------------------------
 
+    authenticated_user_id = str(current_user.get("_id", ""))
+    if authenticated_user_id != str(chat_data.user_id):
+        raise ValueError("Authenticated user identity mismatch.")
+
     user = user_repository.find_user_by_id(
-        chat_data.user_id
+        authenticated_user_id
     )
 
     if not user:
@@ -245,6 +251,9 @@ def process_chat(chat_data):
         raise ValueError(
             "User account is inactive."
         )
+
+    # Every chat request must target a real course the account can access.
+    course_service.get_course_for_user(chat_data.course_id, current_user)
 
     question = chat_data.question.strip()
 

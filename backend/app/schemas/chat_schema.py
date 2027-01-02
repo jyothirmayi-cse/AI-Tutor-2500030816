@@ -6,7 +6,7 @@ class ChatRequest(BaseModel):
     user_id: str
     conversation_id: Optional[str] = None
     question: str = Field(..., min_length=1)
-    course_id: str = Field(default="dsa", min_length=1, max_length=100, description="Registered course configuration for this request.")
+    course_id: str = Field(..., min_length=1, max_length=100, description="ID of an active registered course. Admins can access all courses, instructors only their assigned courses and learners only courses in which they are enrolled.")
     enable_llm_judge: bool = Field(
         default=False,
         description="Optionally request a second-model quality review. Instructor verification is still required."

@@ -9,9 +9,9 @@ from app.services.chat_service import process_chat
 logger = logging.getLogger(__name__)
 
 
-def chat_controller(chat_data: ChatRequest):
+def chat_controller(chat_data: ChatRequest, current_user: dict):
     try:
-        return process_chat(chat_data)
+        return process_chat(chat_data, current_user=current_user)
 
     except ValueError as error:
         logger.warning(

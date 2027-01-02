@@ -45,7 +45,7 @@ class RAGQuestionRequest(BaseModel):
     user_id: str = Field(
         ...,
         min_length=1,
-        description="ID of the user asking the document question."
+        description="User ID is overwritten by the authenticated account; it is not used to select another user."
     )
 
     conversation_id: Optional[str] = Field(
@@ -54,7 +54,7 @@ class RAGQuestionRequest(BaseModel):
                     "If omitted, a new conversation will be created."
     )
 
-    course_id: str = Field(default="dsa", min_length=1, max_length=100, description="Course configuration for this RAG request.")
+    course_id: str = Field(..., min_length=1, max_length=100, description="ID of an active registered course accessible to the authenticated user.")
 
     question: str = Field(
         ...,
@@ -80,9 +80,9 @@ class RAGQuestionRequest(BaseModel):
         description="Use zero_shot, one_shot or few_shot after retrieving course context."
     )
 
-    reasoning_mode: bool = Field(default=False)
-    response_format: str = Field(default="text", pattern="^(text|json)$")
-    enable_llm_judge: bool = Field(default=False)
+    reasoning_mode: bool = Field(default=False, description="true requests concise visible solution steps; false uses the standard answer format.")
+    response_format: str = Field(default="text", pattern="^(text|json)$", description="text returns a normal tutor response; json returns validated structured JSON.")
+    enable_llm_judge: bool = Field(default=False, description="true requests an advisory second-model review; false skips this additional review.")
 
 
 class RetrievedSource(BaseModel):

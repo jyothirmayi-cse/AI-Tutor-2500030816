@@ -59,7 +59,7 @@ def ask_question(
     authenticated_request = chat_data.model_copy(
         update={"user_id": str(current_user["_id"])}
     )
-    return chat_controller(authenticated_request)
+    return chat_controller(authenticated_request, current_user)
 
 
 @router.post(
